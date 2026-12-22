@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=src/*.ts --test-coverage-exclude=**/*.test.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info",
     "typecheck": "tsc --noEmit",
+    "night": "node src/night.ts",
+    "certificate": "node src/certificate.ts",
     "try": "node src/try.ts"
   },
   "dependencies": {

@@ -20,11 +20,13 @@ export function localURL(input: string, base?: string): URL {
 }
 
 const baseURL = 'http://localhost:4100';
-function launch(file: string) {
-  const child = spawn(process.execPath, [file], {
-    cwd: new URL('../../moonlight-snacks/', import.meta.url),
+function launch(file: string, cwd: string | URL) {
+  const server = file === 'dist/server.js';
+  const args = server ? ['--import', new URL('./watch-parent.ts', import.meta.url).href, file] : [file];
+  const child = spawn(process.execPath, args, {
+    cwd, timeout: server ? 0 : 30000,
     env: { NODE_ENV: 'test', SystemRoot: process.env.SystemRoot },
-    stdio: 'inherit',
+    stdio: [server ? 'pipe' : 'ignore', 'inherit', 'inherit'],
   });
   return { child, done: once(child, 'close').then(([code]) => code as number | null) };
 }
@@ -62,7 +64,7 @@ async function ready(done: Promise<number | null>) {
   throw new Error('Moonlight Snacks did not become ready');
 }
 
-export function moonlightSnacks(): Target {
+export function moonlightSnacks(cwd: string | URL = new URL('../../moonlight-snacks/', import.meta.url)): Target {
   let server: ReturnType<typeof launch> | undefined;
   async function stop() {
     if (!server) return;
@@ -76,8 +78,8 @@ export function moonlightSnacks(): Target {
     async start() {
       await stop();
       await checkStopped();
-      if (await launch('reset.ts').done !== 0) throw new Error('Reset failed');
-      server = launch('dist/server.js');
+      if (await launch('reset.ts', cwd).done !== 0) throw new Error('Reset failed');
+      server = launch('dist/server.js', cwd);
       try {
         await ready(server.done);
       } catch (error) {

@@ -15,9 +15,10 @@ export async function confirm(run: Run, actions: Action[]) {
   return { status: rules.length ? 'confirmed' as const : 'unstable' as const, rules };
 }
 
-export type Checkpoint = { best: Action[]; tries: number };
+export type Checkpoint = { best: Action[]; tries: number; cursor?: { size: number; i: number; changed: boolean } };
 export interface ShrinkOptions {
   start?: Checkpoint;
+  checkpoint?: (progress: Checkpoint) => void;
   maxTries?: number;
   maxMs?: number;
   onProgress?: (best: Action[], tries: number) => void | Promise<void>;
@@ -48,21 +49,22 @@ function candidates(run: Run, rule: Rule, options: ShrinkOptions) {
 export async function shrink(run: Run, actions: Action[], rule: Rule, options: ShrinkOptions = {}) {
   const test = candidates(run, rule, options);
   let best = options.start?.best ?? actions;
-  let size = Math.ceil(best.length / 2);
+  let cursor = options.start?.cursor;
+  let size = cursor?.size ?? Math.ceil(best.length / 2);
   while (size > 0) {
-    let changed = false;
-    for (let i = 0; i < best.length;) {
+    let changed = cursor?.changed ?? false;
+    for (let i = cursor?.i ?? 0; i < best.length;) {
       const candidate = [...best.slice(0, i), ...best.slice(i + size)];
       const fails = await test.fails(candidate);
       if (fails === undefined) return { best, tries: test.tries, complete: false };
-      if (!fails) {
-        i += size;
-        continue;
-      }
-      best = candidate;
-      changed = true;
-      await options.onProgress?.(best, test.tries);
+      if (fails) {
+        best = candidate;
+        changed = true;
+        await options.onProgress?.(best, test.tries);
+      } else i += size;
+      options.checkpoint?.({ best, tries: test.tries, cursor: { i, size, changed } });
     }
+    cursor = undefined;
     if (size === 1 && !changed) break;
     size = Math.min(best.length, Math.ceil(size / 2));
   }

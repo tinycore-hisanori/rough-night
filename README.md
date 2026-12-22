@@ -1,18 +1,59 @@
 # Rough Night
 
-Rough Night runs seeded customer scripts against a local Moonlight Snacks shop. It checks for uncaught page errors, HTTP 5xx responses, duplicate records for one wish, and a page that fails to respond within three seconds. Console errors are evidence, not failures on their own.
+Rough Night runs reproducible Playwright customer scripts against **Moonlight Snacks** on `localhost:4100`. It checks for uncaught page errors, HTTP 5xx responses, more new records than distinct customer wishes, and a page that fails to respond within three seconds. Console errors are evidence, not failures by themselves.
 
-Use Node.js 24 with the project dependencies and Playwright Chromium and FFmpeg available. Build `../moonlight-snacks` with `npm run build` there first. Leave its server stopped and port 4100 free. **Every attempt resets the shop database**, including confirmation and shrink attempts. Run one at a time.
+Choose `tunnel-rider` (lost replies), `cannot-wait` (late replies and cart revisits), `rapid-clicker` (click bursts), or `cat` (keyboard runs without a named wish). Levels range from 1 to 3. Repeat the customer, level and seed to regenerate the actions, not necessarily their timing or outcome.
+
+## Setup
+
+- Use Node.js 24, npm, Git with a commit identity, and installed dependencies in both this checkout and `../moonlight-snacks`. Playwright Chromium and FFmpeg must be available. Stop the shop and leave port 4100 free. Run one job at a time.
+- For a night, the shop must have a local `main` branch. The crew creates `runs/<nightId>/target` as a Git worktree on `rough-night/<nightId>` from that branch, links the shop's `node_modules` by directory junction, and builds there. Uncommitted shop edits are not copied. **Every browser attempt resets the database in the checkout being tested.**
+- Configure headless Tirion with a working model. Set `TIRION_PATH` to the executable or use `%LOCALAPPDATA%\Programs\tirion\tirion.exe`. `TIRION_HOME` is inherited. Omega uses Tirion rather than a separate model API key.
+- Optional: set `SONAR_HOST_URL` and `SONAR_PROJECT_KEY` (and `SONAR_TOKEN` if needed) to supply up to 100 open issues per batch. Missing or unavailable issue data yields an empty list.
+- Only for `--publish`: configure noninteractive push access to the shop's `origin`, authenticated GitHub CLI (`gh`), and a SonarCloud Code Analysis check on the PR. Publishing sends the branch to the remote. Nothing merges automatically.
+
+## Commands
+
+Run from this repository. Replace `<nightId>` with the name printed at startup.
 
 ```sh
 npm run typecheck
-npm test
+node --test --test-isolation=none
+npm run night -- --hours 6.5
+npm run night -- --hours 6.5 --publish
+npm run night -- --resume <nightId>
+npm run certificate -- <nightId>
+```
+
+The two start commands are alternatives. A live PID lock refuses another start. If a night was interrupted, a plain start prints its resume command and exits. Resume retains the original working-time budget and publishing choice. The loop finishes an active case and its fresh-seed check even if the budget expires. Five consecutive case crashes end the night early.
+
+For a single script **outside the night worktree**, build `../moonlight-snacks` there with `npm run build` first. These commands reset the **original demo database** and do not run the repair crew:
+
+```sh
 npm run try -- --customer tunnel-rider --level 1 --seed 1
 npm run try -- --customer tunnel-rider --level 1 --seed 1 --shrink
 ```
 
-Choose `tunnel-rider` (lost replies), `cannot-wait` (late replies and cart revisits), `rapid-clicker` (click bursts), or `cat` (keyboard runs without a single wish). Levels range from 1 to 3. Repeat the same customer, level and integer seed to regenerate a script.
+`try` saves numbered attempts under `runs/` and sets exit code 1 for a failed verdict. `npm test` also enables coverage and writes `lcov.info`. The crew tests use fakes and simulated interruptions, not live model, browser or publishing calls.
 
-`runs/` holds the test definition and numbered attempts with scripts, JSONL action logs, video, observations and verdicts. A failed verdict sets exit code 1. `--shrink` replays three times and reduces the first original rule that failed every time, up to 60 attempts or 15 minutes. To resume programmatically, pass the saved `checkpoint.json` as `options.start` to `shrink` with the same rule and a clean-run callback.
+## The crew
 
-`npm test` uses fakes, not a live shop or browser, and writes `lcov.info`.
+1. The Omega **Director** uses past cases, untested customer/level combinations and any Sonar issues to plan up to 12 cases. A bad answer falls back to untested combinations first, then fresh seeds.
+2. Each case runs an Omega workflow: `torture → judge → confirm → shrink → inspect → repair → verify → gate → retest → record`. Settled cases skip unnecessary steps. An original rule must fail in all three clean replays. Shrinking tries to remove actions while preserving that rule, up to 60 tries or 15 minutes. The shortest script found isn't guaranteed minimal.
+3. The **Inspector** classifies the reduced failure as `bug`, `expected` or `needs-human`. Only a bug goes to **Tirion** for a small root-cause fix and a regression test. Each editor call has a 15-minute timeout. Two unsuccessful attempts restore the last good commit and leave the case for a person.
+4. Verification builds and runs the shop tests, checks that the test count didn't drop, and checks the worktree and original checkout before committing with `Rough-Night-Case: <id>`. With `--publish`, the crew pushes, creates or reuses the night PR and waits up to ten minutes for the matching check on that exact commit. A red or timed-out gate or a failed retest triggers a revert commit.
+5. Both the full and reduced scripts must pass. A green gate gives `fixed`; skipping publication gives `fixed-unverified`. The next case checks the same customer and level with a fresh seed. Later cases use the same worktree with retained fixes.
+6. The **Reporter** summarizes recorded counts in at most 120 words. An invalid number or failed call selects a template. The automatically generated `runs/<nightId>/certificate.html` can be rebuilt from `night.jsonl` alone. Keep the evidence folders alongside it for relative video links. Ordinary passing videos are deleted; failure and retest videos are retained.
+
+## Pull-the-plug check
+
+1. Start a disposable night without publishing. Watch `runs/<nightId>/night.jsonl` for `shrink` with status `started` and wait for progress in `<case>/state.json`. On a separate trial, interrupt `repair` instead. These steps require a confirmed failure and, for repair, a bug decision.
+2. Abruptly terminate the night process tree (the Node PID is in `runs/night.lock`). Make sure the old editor and server are stopped before resuming. Leave the lock, worktree, log and checkpoints in place.
+3. Run the resume command. Check for `resumed` with the interrupted case and step. Completed steps should not start again. Compare shrink progress, and inspect the worktree Git log for at most one repair trailer for that case. An interrupted editor consumes an attempt; its incomplete patch is discarded before retrying.
+4. Open the certificate and check the stop interval, gate, retests and clip links. The clock estimates downtime from the last logged event, with a heartbeat every minute.
+
+## Limits
+
+Use a trusted demo checkout. Browser targets are local, but Tirion's model provider, configured Sonar lookup and optional publishing may need connectivity. The repair tool list excludes shell and network tools; this is not an OS network sandbox. Worktree checks and a metadata fingerprint of the original shop (including shared dependencies, excluding Git metadata) are not a machine-wide file audit. Test counts cannot prove that a regression test is meaningful. Review the branch, evidence and any failed revert push before merging. Worktrees and branches remain for that review.
+
+Tirion wrote the code. Claude was used for planning, prompts and checks.
