@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { agents, fresh, type Plan } from './agents.ts';
 import { certificate } from './certificate.ts';
-import { load, result, runCase, type Result, type Services } from './crew.ts';
+import { failureKey, load, result, runCase, type Result, type Services } from './crew.ts';
 import { acquire, entries, journal, nightPath, why, type Entry } from './log.ts';
 import { ask, repair, type Call } from './tirion.ts';
 import { worktree, type Tree } from './worktree.ts';
@@ -24,6 +24,7 @@ async function issues() {
 
 export function replay(rows: Entry[]) {
   const past: (Plan & { status: string })[] = [];
+  const known = new Map<string, string>();
   let queue: Plan[] = [];
   let active = false;
   let followUp = false;
@@ -38,13 +39,18 @@ export function replay(rows: Entry[]) {
     if (!row.result) continue;
     const { customer, level, seed, reason, status } = row.result;
     past.push({ customer, level, seed, reason, status: status! });
+    if (status === 'fixed' || status === 'fixed-unverified') known.clear();
+    if (status === 'needs-human' && row.result.rule) {
+      const key = failureKey(row.result, row.result.rule);
+      if (!known.has(key)) known.set(key, row.result.id);
+    }
     queue.shift();
     followUp = !!row.follow;
     if (row.follow) queue.unshift(row.follow);
     active = false;
     crashes = status === 'crashed' ? crashes + 1 : 0;
   }
-  return { past, queue, active, crashes, followUp, lastStart };
+  return { past, known, queue, active, crashes, followUp, lastStart };
 }
 
 async function recover(root: string, id: string, plan: Plan, tree: Tree): Promise<Result> {
@@ -90,7 +96,7 @@ export async function loop(root: string, rows: Entry[], tree: Tree, clock: Clock
   };
   const rejected = (role: string) => (error: unknown) => event(role, 'unusable', why(error));
   for (;;) {
-    const { past, queue, crashes, active, followUp, lastStart } = replay(rows);
+    const { past, known, queue, crashes, active, followUp, lastStart } = replay(rows);
     // The first fresh seed belongs to the repair, even if the budget expired during verification.
     if (!active && (crashes >= 5 || (!followUp && work() >= budget!))) break;
     if (!active && !followUp && lastStart !== undefined) {
@@ -116,7 +122,7 @@ export async function loop(root: string, rows: Entry[], tree: Tree, clock: Clock
     let outcome: Result;
     let crashReason: string | undefined;
     try {
-      outcome = await runCase(root, id, plan, { tree, publish, event, progress,
+      outcome = await runCase(root, id, plan, { tree, publish, known, event, progress,
         inspect: facts => team.inspect(facts, rejected('inspector')),
         run: services?.run, repair: services?.repair ?? ((prompt, cwd) => repair(prompt, cwd, trace)) });
     } catch (error) {

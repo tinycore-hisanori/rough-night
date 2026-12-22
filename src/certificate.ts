@@ -38,10 +38,10 @@ function grid(results: Result[], after: boolean) {
   });
   return `<h2>${after ? 'After' : 'Before'} repair</h2><table><tr><th>Customer</th><th>1</th><th>2</th><th>3</th></tr>${rows.join('')}</table>`;
 }
-function card(r: Result) {
+function card(r: Result, known: number) {
   const clip = r.clip && /^[\w-]+\/[\w-]+\/[\w.-]+\.webm$/.test(r.clip) ? `<a href="${esc(r.clip)}">Watch clip</a>` : 'No clip';
   const rule = r.rule ? criteria[r.rule] : r.verdict?.failures.map(f => criteria[f.rule]).join('; ');
-  return `<article>${portrait(r.customer)}<h3>${esc(r.customer)} · level ${esc(r.level)} · seed ${esc(r.seed)} · ${esc(r.status)}</h3>
+  return `<article id="case-${esc(r.id)}">${portrait(r.customer)}<h3>Case ${esc(r.id)} · ${esc(r.customer)} · level ${esc(r.level)} · seed ${esc(r.seed)} · ${esc(r.status)}${known ? ` · known: ${known}` : ''}</h3>
     <p>${esc(rule)} · ${esc(r.inspection?.sentence)}</p><ol>${r.steps?.map(s => `<li>${esc(s)}</li>`).join('') ?? ''}</ol>
     <p>${clip} · Tirion commit <code>${esc(r.commit)}</code> ${esc(r.changes ?? '')} ${r.revert ? `reverted by ${esc(r.revert)}` : ''}</p>
     Gate: ${esc(r.gate ?? 'not run')} · Retest (full / short): ${esc(r.retest?.map(ok => ok ? 'PASS' : 'FAIL').join(' / ') || 'not run')}</article>`;
@@ -54,8 +54,12 @@ export function render(rows: Entry[]) {
   const end = rows.at(-1);
   const results = rows.flatMap(r => r.result ?? []);
   const resumes = rows.filter(r => r.status === 'resumed');
+  const known = new Map<string, number>();
+  for (const r of results) {
+    if (r.status === 'known' && r.knownOf) known.set(r.knownOf, (known.get(r.knownOf) ?? 0) + 1);
+  }
   const sections = groups.map(([heading, statuses]) => `<h2>${heading}</h2>` +
-    (results.filter(r => statuses.includes(r.status!)).map(card).join('') || '<p>None.</p>'));
+    (results.filter(r => statuses.includes(r.status!)).map(r => card(r, known.get(r.id) ?? 0)).join('') || '<p>None.</p>'));
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Torture test certificate</title><style>
 body{background:#10162b;color:#eff4ff;font:1rem/1.55 system-ui;margin:auto;max-width:52rem;padding:4vw;overflow-wrap:anywhere}

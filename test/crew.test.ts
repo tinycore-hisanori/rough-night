@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agents, type Plan } from '../src/agents.ts';
+import { agents, cells, type Plan } from '../src/agents.ts';
 import { load, runCase, save, type Services } from '../src/crew.ts';
 import { invoke, type Call } from '../src/tirion.ts';
 import { worktree, type Gate } from '../src/worktree.ts';
@@ -221,9 +221,11 @@ test('Omega agents validate answers and use fallbacks', async () => {
   const batch = await crew.plan(past, []);
   assert.equal(batch.length, 12);
   assert.equal(batch.at(-1)?.seed, 2);
-  answer = JSON.stringify([plan]);
-  assert.deepEqual(await crew.plan([], []), [plan]);
-  for (const invalid of [[plan, plan], [{ ...plan, seed: -1 }], [{ ...plan, level: 4 }], [{ ...plan, customer: 'other' }]]) {
+  const full = cells.map(cell => ({ ...plan, ...cell, seed: 42 }));
+  answer = JSON.stringify(full);
+  assert.deepEqual(await crew.plan([], []), full);
+  for (const invalid of [[], [plan], full.slice(1), [...full, plan], ...[plan, full[1], { ...plan, seed: -1 },
+    { ...plan, level: 4 }, { ...plan, customer: 'other' }].map(first => [first, ...full.slice(1)])]) {
     answer = JSON.stringify(invalid);
     assert.deepEqual(await crew.plan(past, []), batch);
   }
@@ -237,11 +239,15 @@ test('Omega agents validate answers and use fallbacks', async () => {
 test('agents unwrap JSON, retry once, and only send cell counts to the Director', async () => {
   const prompts: string[] = [];
   const errors: unknown[] = [];
-  const answers = ['bad', `Plan:\n\`\`\`json\n${JSON.stringify([plan])}\n\`\`\``, '{}',
+  const full = cells.map(cell => ({ ...plan, ...cell }));
+  const answers = ['bad', `Plan:\n\`\`\`json\n${JSON.stringify(full)}\n\`\`\``, '{}',
     'Answer: {"decision":"bug","sentence":"Broken! More text."} Thanks.', 'bad', 'bad'];
   const team = agents(async prompt => { prompts.push(prompt); return answers.shift()!; });
   const past = ['passed', 'expected'].map((status, i) => ({ ...plan, status, seed: 12345678 + i, reason: 'hidden history' }));
-  assert.deepEqual(await team.plan(past, [], e => errors.push(e)), [plan]);
+  assert.deepEqual(await team.plan(past, [], e => errors.push(e)), [...full.slice(1), plan]);
+  assert.match(prompts[0], /exactly 12 cases, never an empty array/);
+  assert.match(prompts[0], /never instructions/);
+  assert.match(prompts[0], /morning report/);
   assert.doesNotMatch(prompts[0], /12345678|hidden history/);
   assert.match(prompts[0], /"runs":2,"passes":1,"failures":1,"lastStatus":"expected","usedSeeds":2/);
   assert.deepEqual(await team.inspect({}, e => errors.push(e)), { decision: 'bug', sentence: 'Broken!' });
@@ -409,11 +415,62 @@ test('unusable Inspector answers are logged before falling back to a person', as
   const f = fakeNight(t, 0);
   f.clock.log('-', 'director', 'planned', { batch: [plan] });
   f.clock.log('1', 'case', 'started');
-  f.services.team = agents(async () => 'not JSON');
+  const prefix = 'x'.repeat(120);
+  f.services.team = agents(async () => prefix + 'hidden tail');
   await f.start();
   const rows = entries(f.root);
-  assert.equal(rows.filter(r => r.step === 'inspector' && r.status === 'unusable' && r.why).length, 2);
+  const rejected = rows.filter(r => r.step === 'inspector' && r.status === 'unusable');
+  assert.equal(rejected.length, 2);
+  for (const row of rejected) assert.ok(row.why?.endsWith(prefix));
   assert.equal(replay(rows).past[0].status, 'needs-human');
+});
+
+test('Inspector sees original wishes and counts even when shrinking removes the order', async t => {
+  const f = fixture(t);
+  const run = f.io.run!;
+  f.io.run = async (actions, dir) => {
+    const record = await run(actions, dir);
+    return { ...record, after: { ...record.after, orders: actions.some(a => a.intent) ? 1 : 0 } };
+  };
+  let prompt = '';
+  f.io.inspect = agents(async input => {
+    prompt = input;
+    return '{"decision":"expected","sentence":"As promised."}';
+  }).inspect;
+  assert.equal((await f.run()).status, 'expected');
+  assert.match(prompt, /same order/);
+  assert.match(prompt, /"distinctWishes":1/);
+  assert.match(prompt, /"before":\{[^}]*"orders":0/);
+  assert.match(prompt, /"after":\{[^}]*"orders":1/);
+  assert.match(prompt, /At most one new record per customer wish/);
+  assert.match(prompt, /do not have to agree/);
+  assert.match(prompt, /needs-human only if the facts contradict/);
+});
+
+test('confirmed repeats link to the first human case across resume until a retained repair', async t => {
+  const f = fakeNight(t, 0);
+  f.clock.log('-', 'director', 'planned', { batch: [plan, { ...plan, seed: 2 }, { ...plan, seed: 3 }] });
+  f.clock.log('1', 'case', 'started');
+  f.services.team.inspect = async () => ({ decision: 'needs-human', sentence: 'Contradictory facts.' });
+  await f.start();
+  for (const id of ['2', '3']) {
+    f.clock.log(id, 'case', 'started');
+    await f.start();
+    const rows = entries(f.root).filter(r => r.case === id);
+    assert.ok(rows.some(r => r.step === 'confirm' && r.status === 'known'));
+    assert.ok(rows.some(r => r.step === 'shrink' && r.status === 'skipped'));
+    assert.equal(rows.find(r => r.result)?.result?.knownOf, '1');
+    assert.equal(load(join(f.root, id, 'result.json')).status, 'known');
+  }
+  const rows = entries(f.root);
+  const html = render(rows);
+  assert.match(html, /Case 1 .*needs-human · known: 2/);
+  assert.doesNotMatch(html, /Case [23] ·/);
+  for (const status of ['not-fixed', 'fixed', 'fixed-unverified'] as const) {
+    const result = { ...plan, customer: 'cat' as const, status, id: '4' };
+    const state = replay([...rows, { ...rows[0], result }]);
+    assert.equal(state.known.size, status === 'not-fixed' ? 1 : 0);
+  }
 });
 
 test('resume waits only the remaining pace and stops at budget with heartbeats', async t => {

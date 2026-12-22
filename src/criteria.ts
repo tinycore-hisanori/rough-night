@@ -11,16 +11,20 @@ export type Rule = keyof typeof criteria;
 export type Failure = { rule: Rule; detail: string };
 export type Verdict = { pass: boolean; failures: Failure[] };
 
+export function distinctWishes(actions: Action[]) {
+  return new Set(actions.flatMap(action => action.intent === undefined ? [] : [action.intent])).size;
+}
+
 export function judge(record: RunRecord, actions: Action[]): Verdict {
   const failures: Failure[] = [];
   const { before, after, pageErrors, statuses } = record;
   if (pageErrors.length) failures.push({ rule: 'page-error', detail: pageErrors.join('; ') });
   const errors = statuses.filter(code => code >= 500 && code < 600);
   if (errors.length) failures.push({ rule: 'server-error', detail: `HTTP ${errors.join(', ')}` });
-  const wishes = new Set(actions.flatMap(action => action.intent === undefined ? [] : [action.intent]));
+  const wishes = distinctWishes(actions);
   const created = Math.max(0, after.orders - before.orders) + Math.max(0, after.messages - before.messages);
-  if (wishes.size && created > wishes.size) {
-    failures.push({ rule: 'one-record', detail: `${created} records for ${wishes.size} distinct wish(es)` });
+  if (wishes && created > wishes) {
+    failures.push({ rule: 'one-record', detail: `${created} records for ${wishes} distinct wish(es)` });
   }
   if (!record.responsive) failures.push({ rule: 'unresponsive', detail: 'No page response within 3 seconds' });
   return { pass: failures.length === 0, failures };

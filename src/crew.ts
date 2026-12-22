@@ -1,7 +1,7 @@
 import { AgentWorkflowRunner, createOmega, defineWorkflow, tool, toolStep } from '@future-agi/omega-core';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { criteria, judge, type Rule, type Verdict } from './criteria.ts';
+import { criteria, distinctWishes, judge, type Rule, type Verdict } from './criteria.ts';
 import { customers, type Action } from './customers.ts';
 import type { Inspection, Plan } from './agents.ts';
 import { runActions, type RunRecord } from './runner.ts';
@@ -30,9 +30,16 @@ export function describe(a: Action): string {
     case 'normalReply': return 'Deliver the next reply normally';
   }
 }
-export type Status = 'passed' | 'unstable' | 'expected' | 'needs-human' | 'fixed' | 'fixed-unverified' | 'not-fixed' | 'crashed';
+const descriptions = {
+  'tunnel-rider': 'The reply is lost, so the customer presses the button again for the same order.',
+  'cannot-wait': 'The reply is late, so the customer looks around, comes back and orders the same thing again.',
+  'rapid-clicker': 'The customer presses the button many times for one order.',
+  cat: 'A cat walks on the keyboard.',
+};
+export const failureKey = (plan: Plan, rule: Rule) => `${plan.customer}:${plan.level}:${rule}`;
+export type Status = 'known' | 'passed' | 'unstable' | 'expected' | 'needs-human' | 'fixed' | 'fixed-unverified' | 'not-fixed' | 'crashed';
 export type Result = Plan & {
-  id: string; status?: Status; verdict?: Verdict; rule?: Rule; steps?: string[]; clip?: string;
+  id: string; knownOf?: string; status?: Status; verdict?: Verdict; rule?: Rule; steps?: string[]; clip?: string;
   inspection?: Inspection; changes?: string; commit?: string; gate?: Gate; retest?: boolean[]; revert?: string;
 };
 type State = Result & {
@@ -40,7 +47,7 @@ type State = Result & {
   base?: string; fingerprint?: string; minimum?: number; deadline?: number; elapsed?: number;
 };
 export type Services = {
-  tree: Tree; publish: boolean;
+  tree: Tree; publish: boolean; known?: ReadonlyMap<string, string>;
   inspect(facts: unknown): Promise<Inspection>;
   repair(prompt: string, folder: string): Promise<unknown>;
   run?(actions: Action[], folder: string): Promise<RunRecord>;
@@ -148,6 +155,10 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
       const replay = await confirm(run, s.original);
       s.rule = replay.rules.find(r => s.verdict!.failures.some(f => f.rule === r));
       if (!s.rule) s.status = 'unstable';
+      else {
+        s.knownOf = io.known?.get(failureKey(s, s.rule));
+        if (s.knownOf) s.status = 'known';
+      }
     },
     async shrink() {
       const start = Date.now();
@@ -167,7 +178,11 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
       io.progress?.(`Shrunk from ${s.original.length} steps to ${s.steps.length}`);
     },
     async inspect() {
-      s.inspection = await io.inspect({ rule: criteria[s.rule!], failures: s.verdict!.failures, steps: s.steps });
+      const { before, after }: RunRecord = load(observation);
+      s.inspection = await io.inspect({
+        customer: s.customer, description: descriptions[s.customer], distinctWishes: distinctWishes(s.original),
+        before, after, criteria, rule: criteria[s.rule!], failures: s.verdict!.failures, reducedSteps: s.steps,
+      });
       io.progress?.(`Inspector: ${s.inspection.decision} — ${s.inspection.sentence}`);
       if (s.inspection.decision !== 'bug') s.status = s.inspection.decision;
     },
