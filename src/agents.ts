@@ -32,6 +32,18 @@ function valid(plan: Plan[], past: Plan[]) {
   });
 }
 
+// Only unwrap prose when the whole answer isn't already JSON.
+function json(text: string, open: '[' | '{') {
+  try { return JSON.parse(text); } catch { /* look for an embedded value */ }
+  const close = open === '[' ? ']' : '}';
+  const start = text.indexOf(open);
+  for (let end = text.indexOf(close, start); start >= 0 && end >= 0; end = text.indexOf(close, end + 1)) {
+    try { return JSON.parse(text.slice(start, end + 1)); } catch { /* nested or quoted delimiter */ }
+  }
+  throw new Error('No usable JSON');
+}
+
+type Rejected = (error: unknown) => void;
 export function agents(think: typeof ask = ask) {
   const provider: ModelProvider = {
     id: 'tirion', supports: ['text'],
@@ -45,29 +57,39 @@ export function agents(think: typeof ask = ask) {
     return result.content.trim();
   }
   return {
-    async plan(past: (Plan & { status: string })[], issues: unknown): Promise<Plan[]> {
-      const untested = cells.filter(c => !past.some(p => p.customer === c.customer && p.level === c.level));
-      try {
-        const plan = JSON.parse(await call(director, { cells, issues, past, untested }));
+    async plan(past: (Plan & { status: string })[], issues: unknown, reject?: Rejected): Promise<Plan[]> {
+      const summary = cells.map(cell => {
+        const history = past.filter(p => p.customer === cell.customer && p.level === cell.level);
+        const passes = history.filter(p => p.status === 'passed').length;
+        return { ...cell, runs: history.length, passes, failures: history.length - passes,
+          lastStatus: history.at(-1)?.status ?? null, usedSeeds: new Set(history.map(p => p.seed)).size };
+      });
+      const untested = cells.filter((_, i) => !summary[i].runs);
+      for (let attempt = 0; attempt < 2; attempt++) try {
+        const plan = json(await call(director, { cells: summary, issues }), '[');
         if (valid(plan, past)) return plan.map(({ customer, level, seed, reason }: Plan) => ({ customer, level, seed, reason }));
-      } catch { /* deterministic coverage below */ }
+        reject?.('Invalid plan or reused seed');
+      } catch (error) { reject?.(error); }
       return [...untested, ...cells.filter(c => !untested.includes(c))].map(c => fresh(c, past, 'coverage'));
     },
-    async inspect(facts: unknown): Promise<Inspection> {
-      try {
-        const { decision, sentence } = JSON.parse(await call(inspector, facts));
-        if (['bug', 'expected', 'needs-human'].includes(decision) && typeof sentence === 'string' && sentence.trim()
-          && !/[.!?]\s+\S/.test(sentence)) return { decision, sentence };
-      } catch { /* require a person */ }
+    async inspect(facts: unknown, reject?: Rejected): Promise<Inspection> {
+      for (let attempt = 0; attempt < 2; attempt++) try {
+        const { decision, sentence } = json(await call(inspector, facts), '{') ?? {};
+        if (['bug', 'expected', 'needs-human'].includes(decision) && typeof sentence === 'string' && sentence.trim()) {
+          return { decision, sentence: sentence.trim().split(/(?<=[.!?])\s+/)[0] };
+        }
+        reject?.('Invalid decision or missing sentence');
+      } catch (error) { reject?.(error); }
       return { decision: 'needs-human', sentence: 'No reliable inspection.' };
     },
-    async report(facts: Record<string, number>) {
+    async report(facts: Record<string, number>, reject?: Rejected) {
       try {
         const text = await call(reporter, facts);
         const numbers = text.match(/[+-]?\p{N}+(?:[.,]\p{N}+)*(?:[eE][+-]?\d+)?/gu) ?? [];
         if (text && text.split(/\s+/).length <= 120 && numbers.every(n => Object.values(facts).map(String).includes(n))
           && !/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|hundred|thousand|million)\b/i.test(text)) return text;
-      } catch { /* render facts directly */ }
+        reject?.('Empty, overlong or unsupported report counts');
+      } catch (error) { reject?.(error); }
       return Object.entries(facts).map(([k, v]) => `${k}: ${v}`).join('; ') + '.';
     },
   };

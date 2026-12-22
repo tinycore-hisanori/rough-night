@@ -7,6 +7,7 @@ import type { Inspection, Plan } from './agents.ts';
 import { runActions, type RunRecord } from './runner.ts';
 import { confirm, shrink, type Checkpoint } from './shrink.ts';
 import { moonlightSnacks } from './target.ts';
+import { why } from './log.ts';
 import type { Gate, Tree } from './worktree.ts';
 
 export function save(path: string, value: unknown) {
@@ -43,7 +44,8 @@ export type Services = {
   inspect(facts: unknown): Promise<Inspection>;
   repair(prompt: string, folder: string): Promise<unknown>;
   run?(actions: Action[], folder: string): Promise<RunRecord>;
-  event(step: string, status: string): void;
+  event(step: string, status: string, reason?: string): void;
+  progress?(message: string): void;
 };
 export function result(s: State): Result {
   const { done, original, reduced, attempt, ready, base, fingerprint, minimum, deadline, elapsed, ...summary } = s;
@@ -51,7 +53,7 @@ export function result(s: State): Result {
 }
 
 function attempts(root: string, s: State, io: Services) {
-  const run = io.run ?? ((actions, folder) => runActions(moonlightSnacks(io.tree.folder), actions, { folder }));
+  const run = io.run ?? ((actions, folder) => runActions(moonlightSnacks(io.tree.folder, true), actions, { folder }));
   return async (actions: Action[], retest = false) => {
     const name = `${s.id}/${crypto.randomUUID()}`;
     const folder = join(root, name);
@@ -85,10 +87,11 @@ function repairs(s: State, io: Services, persist: () => void) {
 Only edit source and tests in this worktree, never dependencies. Make the smallest root cause fix plus one regression test. Do not weaken existing tests.
 Broken rule: ${criteria[s.rule!]}. Reproduce:\n${s.steps!.join('\n')}`;
     try {
+      io.progress?.(`Tirion is repairing (attempt ${s.attempt})`);
       await io.repair(prompt, tree.folder);
       s.ready = true;
       persist();
-    } catch { io.event('repair', 'failed'); }
+    } catch (error) { io.event('repair', 'failed', why(error)); }
   }
   async function repair() {
     while (!s.ready && !s.status) await attempt();
@@ -100,12 +103,12 @@ Broken rule: ${criteria[s.rule!]}. Reproduce:\n${s.steps!.join('\n')}`;
       await repair();
       if (s.status) break;
       try { s.commit = await tree.verify(s.id, s.base!, s.minimum!, s.fingerprint!); }
-      catch {
+      catch (error) {
         s.commit = await tree.committed(s.id);
         if (!s.commit) {
           s.ready = false;
           persist();
-          io.event('verify', 'failed');
+          io.event('verify', 'failed', why(error));
         }
       }
     }
@@ -128,14 +131,18 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
   async function undo() {
     s.revert = await io.tree.revert(s.commit!);
     s.status = 'not-fixed';
-    if (io.publish) await io.tree.pushRevert().catch(() => io.event('revert-push', 'failed'));
+    io.progress?.('Repair reverted');
+    if (io.publish) await io.tree.pushRevert().catch(error => io.event('revert-push', 'failed', why(error)));
   }
   const steps = {
     async torture() { save(observation, await run(s.original)); },
     async judge() {
       s.verdict = judge(load(observation), s.original);
       if (s.verdict.pass) s.status = 'passed';
-      else s.steps = s.original.map(describe);
+      else {
+        s.steps = s.original.map(describe);
+        io.progress?.(`${s.customer.replaceAll('-', ' ')}, level ${s.level}: ${s.verdict.failures[0].detail}`);
+      }
     },
     async confirm() {
       const replay = await confirm(run, s.original);
@@ -157,9 +164,11 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
       });
       s.reduced = reduced;
       s.steps = reduced.best.map(describe);
+      io.progress?.(`Shrunk from ${s.original.length} steps to ${s.steps.length}`);
     },
     async inspect() {
       s.inspection = await io.inspect({ rule: criteria[s.rule!], failures: s.verdict!.failures, steps: s.steps });
+      io.progress?.(`Inspector: ${s.inspection.decision} — ${s.inspection.sentence}`);
       if (s.inspection.decision !== 'bug') s.status = s.inspection.decision;
     },
     ...repairs(s, io, persist),
@@ -167,9 +176,14 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
       s.changes ??= await io.tree.changes(s.commit!);
       s.deadline ??= Date.now() + 600000;
       persist();
-      s.gate ??= io.publish ? await io.tree.publish(s.commit!, s.deadline) : 'skipped';
+      let reason: string | undefined;
+      s.gate ??= io.publish ? await io.tree.publish(s.commit!, s.deadline, error => { reason = why(error); }) : 'skipped';
       persist();
-      if (s.gate === 'failed' || s.gate === 'timeout') await undo();
+      const failed = s.gate === 'failed' || s.gate === 'timeout';
+      if (failed) reason ??= s.gate === 'timeout' ? 'Gate deadline reached' : 'Quality check failed';
+      io.event('gate', s.gate, reason);
+      if (failed) await undo();
+      else io.progress?.(`Quality gate: ${s.gate}`);
     },
     async retest() {
       s.retest ??= [];
@@ -177,21 +191,23 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
         s.retest.push(judge(await run(actions, true), actions).pass);
         persist();
       }
+      io.progress?.(`Same customer came back: ${s.retest.every(Boolean) ? 'passed' : 'failed'}`);
       if (!s.retest.every(Boolean)) await undo();
       else s.status = s.gate === 'passed' ? 'fixed' : 'fixed-unverified';
     },
     async record() { save(join(dir, 'result.json'), result(s)); },
   };
+  let stepError: unknown;
   const tools = Object.entries(steps).map(([name, step]) => tool({
     name, description: name, inputSchema: { type: 'object' }, annotations: { idempotent: true },
     async execute() {
       if (!s.done.includes(name)) {
         const skip = !!s.status && name !== 'record';
         io.event(name, skip ? 'skipped' : 'started');
-        if (!skip) await step();
+        if (!skip) await step().catch(error => { stepError = error; throw error; });
         s.done.push(name);
         persist();
-        if (!skip) io.event(name, name === 'gate' ? s.gate! : s.status ?? 'done');
+        if (!skip && name !== 'gate') io.event(name, s.status ?? 'done');
       }
       return { name };
     },
@@ -202,6 +218,6 @@ export async function runCase(root: string, id: string, plan: Plan, io: Services
   const input = { input: {} };
   const out = existsSync(cp) ? await runner.resume(wf.workflow, input, { checkpoint: load(cp) })
     : await runner.run(wf.workflow, input);
-  if (out.status !== 'succeeded' || !s.done.includes('record')) throw new Error(`Case interrupted: ${out.status}`);
+  if (out.status !== 'succeeded' || !s.done.includes('record')) throw stepError ?? new Error(`Case interrupted: ${out.status}`);
   return result(s);
 }

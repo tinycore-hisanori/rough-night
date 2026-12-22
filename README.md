@@ -8,8 +8,8 @@ Choose `tunnel-rider` (lost replies), `cannot-wait` (late replies and cart revis
 
 - Use Node.js 24, npm, Git with a commit identity, and installed dependencies in both this checkout and `../moonlight-snacks`. Playwright Chromium and FFmpeg must be available. Stop the shop and leave port 4100 free. Run one job at a time.
 - For a night, the shop must have a local `main` branch. The crew creates `runs/<nightId>/target` as a Git worktree on `rough-night/<nightId>` from that branch, links the shop's `node_modules` by directory junction, and builds there. Uncommitted shop edits are not copied. **Every browser attempt resets the database in the checkout being tested.**
-- Configure headless Tirion with a working model. Set `TIRION_PATH` to the executable or use `%LOCALAPPDATA%\Programs\tirion\tirion.exe`. `TIRION_HOME` is inherited. Omega uses Tirion rather than a separate model API key.
-- Optional: set `SONAR_HOST_URL` and `SONAR_PROJECT_KEY` (and `SONAR_TOKEN` if needed) to supply up to 100 open issues per batch. Missing or unavailable issue data yields an empty list.
+- Configure headless Tirion with a working model. Set `TIRION_PATH` to the executable or use `%LOCALAPPDATA%\Programs\tirion\tirion.exe`. If your Tirion configuration is outside the default home, set `TIRION_HOME` to that directory before starting the night. Omega uses Tirion rather than a separate model API key.
+- Optional: set `SONAR_HOST_URL` and `SONAR_PROJECT_KEY` (and `SONAR_TOKEN` if needed) for the Director's issue list (up to 100 open issues per batch). Missing or unavailable issue data yields an empty list.
 - Only for `--publish`: configure noninteractive push access to the shop's `origin`, authenticated GitHub CLI (`gh`), and a SonarCloud Code Analysis check on the PR. Publishing sends the branch to the remote. Nothing merges automatically.
 
 ## Commands
@@ -25,7 +25,7 @@ npm run night -- --resume <nightId>
 npm run certificate -- <nightId>
 ```
 
-The two start commands are alternatives. A live PID lock refuses another start. If a night was interrupted, a plain start prints its resume command and exits. Resume retains the original working-time budget and publishing choice. The loop finishes an active case and its fresh-seed check even if the budget expires. Five consecutive case crashes end the night early.
+The two start commands are alternatives. A live PID lock refuses another start. If a night was interrupted, a plain start prints its resume command and exits. `--pace <seconds>` sets the minimum interval between case starts (default 60, 0 disables waiting). Waiting counts toward the budget and heartbeats continue. A fresh-seed check after repair starts immediately. Resume retains the original pace, working-time budget and publishing choice. The loop finishes an active case and its fresh-seed check even if the budget expires. Five consecutive case crashes end the night early.
 
 For a single script **outside the night worktree**, build `../moonlight-snacks` there with `npm run build` first. These commands reset the **original demo database** and do not run the repair crew:
 
@@ -38,7 +38,7 @@ npm run try -- --customer tunnel-rider --level 1 --seed 1 --shrink
 
 ## The crew
 
-1. The Omega **Director** uses past cases, untested customer/level combinations and any Sonar issues to plan up to 12 cases. A bad answer falls back to untested combinations first, then fresh seeds.
+1. The Omega **Director** uses customer/level summaries and any Sonar issues to plan up to 12 cases. After one retry, a bad answer falls back to untested combinations first, then fresh seeds.
 2. Each case runs an Omega workflow: `torture → judge → confirm → shrink → inspect → repair → verify → gate → retest → record`. Settled cases skip unnecessary steps. An original rule must fail in all three clean replays. Shrinking tries to remove actions while preserving that rule, up to 60 tries or 15 minutes. The shortest script found isn't guaranteed minimal.
 3. The **Inspector** classifies the reduced failure as `bug`, `expected` or `needs-human`. Only a bug goes to **Tirion** for a small root-cause fix and a regression test. Each editor call has a 15-minute timeout. Two unsuccessful attempts restore the last good commit and leave the case for a person.
 4. Verification builds and runs the shop tests, checks that the test count didn't drop, and checks the worktree and original checkout before committing with `Rough-Night-Case: <id>`. With `--publish`, the crew pushes, creates or reuses the night PR and waits up to ten minutes for the matching check on that exact commit. A red or timed-out gate or a failed retest triggers a revert commit.

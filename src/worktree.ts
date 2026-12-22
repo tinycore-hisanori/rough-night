@@ -51,7 +51,7 @@ export function worktree(root: string, id: string, run = command,
     if (!count || !Number(count[1])) throw new Error('Missing test count');
     return Number(count[1]);
   }
-  async function publish(sha: string, deadline: number): Promise<Gate> {
+  async function publish(sha: string, deadline: number, failure?: (error: unknown) => void): Promise<Gate> {
     async function call(file: string, ...args: string[]) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('Gate deadline reached');
@@ -69,11 +69,17 @@ export function worktree(root: string, id: string, run = command,
         const data = await call('gh', 'api', `repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100`);
         const check = JSON.parse(data).check_runs.find((c: { name: string; head_sha: string }) =>
           c.head_sha === sha && /SonarCloud Code Analysis/i.test(c.name));
-        if (check?.status === 'completed') return check.conclusion === 'success' ? 'passed' : 'failed';
+        if (check?.status === 'completed') {
+          if (check.conclusion === 'success') return 'passed';
+          throw new Error(`SonarCloud: ${check.conclusion}`);
+        }
         await sleep(Math.min(10000, deadline - Date.now()));
       }
       return 'timeout';
-    } catch { return Date.now() >= deadline ? 'timeout' : 'failed'; }
+    } catch (error) {
+      failure?.(error);
+      return Date.now() >= deadline ? 'timeout' : 'failed';
+    }
   }
   return {
     crewHead: () => run(resolve('.'), 'git', ['rev-parse', 'HEAD']),
@@ -105,10 +111,11 @@ export function worktree(root: string, id: string, run = command,
       await checkTree();
       if (await head() !== base || fingerprint(source) !== original) throw new Error('Unexpected HEAD or outside change');
       if (await git('diff', '--name-only', base, '--', 'package.json', 'tsconfig.json', '.gitignore')) throw new Error('Changed test configuration');
-      await git('add', '-A', '--', '.', ':(exclude)node_modules');
+      await git('add', '-A');
       const files = (await git('diff', '--cached', '--name-only', '--no-renames', '-z')).split('\0').filter(Boolean);
       if (!files.length) throw new Error('Empty patch');
       for (const file of files) {
+        if (/(^|[\\/])node_modules([\\/]|$)/i.test(file)) throw new Error('Staged node_modules');
         const path = join(folder, file);
         if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Unexpected link');
         const rel = relative(realpathSync(folder), existsSync(path) ? realpathSync(path) : path);

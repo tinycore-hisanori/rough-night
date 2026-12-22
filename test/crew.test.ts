@@ -9,7 +9,8 @@ import { invoke, type Call } from '../src/tirion.ts';
 import { worktree, type Gate } from '../src/worktree.ts';
 import { acquire, entries, journal, type Entry } from '../src/log.ts';
 import { render } from '../src/certificate.ts';
-import { loop, replay, unfinished } from '../src/night.ts';
+import { targetStdio } from '../src/target.ts';
+import { loop, progress, replay, resumeMessage, unfinished } from '../src/night.ts';
 
 const plan: Plan = { customer: 'tunnel-rider', level: 1, seed: 1, reason: 'test' };
 function temp(t: TestContext) {
@@ -46,7 +47,14 @@ function fixture(t: TestContext, gate: Gate = 'passed', red = false) {
 for (const gate of ['failed', 'timeout', 'passed', 'skipped'] as const) {
   test(`gate ${gate}`, async t => {
     const f = fixture(t, gate);
+    const events: [string, string, string?][] = [];
+    f.io.event = (...args) => events.push(args);
+    f.io.tree.pushRevert = async () => { throw new Error('push refused'); };
     const r = await f.run();
+    if (gate === 'failed' || gate === 'timeout') {
+      assert.ok(events.some(([step, status, reason]) => step === 'gate' && status === gate && reason));
+      assert.ok(events.some(([step, , reason]) => step === 'revert-push' && reason === 'push refused'));
+    }
     assert.equal(r.status, gate === 'passed' ? 'fixed' : gate === 'skipped' ? 'fixed-unverified' : 'not-fixed');
     assert.equal(f.calls.reverts, Number(r.status === 'not-fixed'));
     assert.equal(r.steps?.length, 1);
@@ -60,6 +68,26 @@ test('both retests run and red reverts', async t => {
   assert.equal(r.status, 'not-fixed');
   assert.equal(f.calls.reverts, 1);
 });
+test('repair and verify failures keep the redacted single-line end of stderr', async t => {
+  const f = fixture(t);
+  process.env.ROUGH_NIGHT_TEST_SECRET = 'sensitive-value';
+  t.after(() => { delete process.env.ROUGH_NIGHT_TEST_SECRET; });
+  const failures: string[] = [];
+  f.io.event = (step, status, reason) => {
+    if (status === 'failed') failures.push(`${step}: ${reason}`);
+  };
+  const error = Object.assign(new Error('not stderr'), { stderr: 'x'.repeat(400) + ' sensitive-value\r\nlast line' });
+  f.io.repair = async () => { if (!f.calls.repairs++) throw error; };
+  f.io.tree.verify = async () => { throw error; };
+  await f.run();
+  assert.deepEqual(failures.map(line => line.slice(0, 6)), ['repair', 'verify']);
+  for (const line of failures) {
+    assert.equal(line.length, 308);
+    assert.doesNotMatch(line, /sensitive-value|[\r\n]/);
+    assert.match(line, /last line$/);
+  }
+});
+
 test('two failed verifications restore base', async t => {
   const f = fixture(t);
   f.io.tree.verify = async () => { throw new Error('tests failed'); };
@@ -206,6 +234,33 @@ test('Omega agents validate answers and use fallbacks', async () => {
   assert.equal((await crew.inspect({})).decision, 'needs-human');
 });
 
+test('agents unwrap JSON, retry once, and only send cell counts to the Director', async () => {
+  const prompts: string[] = [];
+  const errors: unknown[] = [];
+  const answers = ['bad', `Plan:\n\`\`\`json\n${JSON.stringify([plan])}\n\`\`\``, '{}',
+    'Answer: {"decision":"bug","sentence":"Broken! More text."} Thanks.', 'bad', 'bad'];
+  const team = agents(async prompt => { prompts.push(prompt); return answers.shift()!; });
+  const past = ['passed', 'expected'].map((status, i) => ({ ...plan, status, seed: 12345678 + i, reason: 'hidden history' }));
+  assert.deepEqual(await team.plan(past, [], e => errors.push(e)), [plan]);
+  assert.doesNotMatch(prompts[0], /12345678|hidden history/);
+  assert.match(prompts[0], /"runs":2,"passes":1,"failures":1,"lastStatus":"expected","usedSeeds":2/);
+  assert.deepEqual(await team.inspect({}, e => errors.push(e)), { decision: 'bug', sentence: 'Broken!' });
+  assert.equal((await team.inspect({}, e => errors.push(e))).decision, 'needs-human');
+  assert.equal(prompts.length, 6);
+  assert.equal(errors.length, 4);
+});
+
+test('gate passes the original command failure through to the journal', async t => {
+  const f = fixture(t, 'failed');
+  const reasons: string[] = [];
+  f.io.event = (step, status, reason) => { if (step === 'gate' && status === 'failed') reasons.push(reason!); };
+  f.io.tree.publish = worktree(f.root, 'fake', async () => {
+    throw Object.assign(new Error('command failed'), { stderr: 'remote refused push' });
+  }).publish;
+  await f.run();
+  assert.deepEqual(reasons, ['remote refused push']);
+});
+
 test('fake git and gh: reuse night PR, poll only the exact SHA and match trailer', async t => {
   const calls: string[] = [];
   let created = false;
@@ -239,6 +294,7 @@ test('verification rejects fewer tests, outside edits and a changed index before
   const source = join(root, 'original');
   mkdirSync(source);
   mkdirSync(join(root, 'target'));
+  let staged = 'shop.ts\0';
   let count = 2;
   let changed = false;
   let index = 0;
@@ -249,7 +305,8 @@ test('verification rejects fewer tests, outside edits and a changed index before
     if (args[1] === '--show-toplevel') return cwd;
     if (args[0] === 'rev-parse') return commits ? 'abc' : 'base';
     if (args[0] === 'write-tree') return String(changed ? index++ : index);
-    if (args.includes('--cached')) return 'shop.ts\0';
+    if (args[0] === 'add') assert.deepEqual(args, ['add', '-A']);
+    if (args.includes('--cached')) return staged;
     if (args[0] === 'commit') {
       assert.equal(args.at(-1), 'Rough-Night-Case: 1');
       commits++;
@@ -258,6 +315,11 @@ test('verification rejects fewer tests, outside edits and a changed index before
   }, source, 'npm-cli.js');
   const original = tree.fingerprint();
   const verify = () => tree.verify('1', 'base', 3, original);
+  for (const file of ['node_modules', 'node_modules/pkg/index.js', 'src/node_modules/dep']) {
+    staged = `shop.ts\0${file}\0`;
+    await assert.rejects(verify(), /Staged node_modules/);
+  }
+  staged = 'shop.ts\0';
   await assert.rejects(verify(), /Fewer tests/);
   count = 3;
   changed = true;
@@ -335,7 +397,7 @@ function fakeNight(t: TestContext, budget: number) {
   const f = fixture(t, 'skipped');
   const rows: Entry[] = [];
   const clock = journal(f.root, rows);
-  clock.log('-', 'setup', 'started', { budget });
+  clock.log('-', 'setup', 'started', { budget, pace: 0 });
   const team = agents(async () => { throw new Error('offline'); });
   team.inspect = f.io.inspect;
   const services = { team, issues: async () => [], run: f.io.run!, repair: f.io.repair };
@@ -343,8 +405,55 @@ function fakeNight(t: TestContext, budget: number) {
   return { ...f, rows, clock, services, start };
 }
 
+test('unusable Inspector answers are logged before falling back to a person', async t => {
+  const f = fakeNight(t, 0);
+  f.clock.log('-', 'director', 'planned', { batch: [plan] });
+  f.clock.log('1', 'case', 'started');
+  f.services.team = agents(async () => 'not JSON');
+  await f.start();
+  const rows = entries(f.root);
+  assert.equal(rows.filter(r => r.step === 'inspector' && r.status === 'unusable' && r.why).length, 2);
+  assert.equal(replay(rows).past[0].status, 'needs-human');
+});
+
+test('resume waits only the remaining pace and stops at budget with heartbeats', async t => {
+  const f = fakeNight(t, 12000);
+  f.rows[0].pace = 10;
+  f.clock.log('-', 'director', 'planned', { batch: [plan, { ...plan, seed: 2 }] });
+  f.clock.log('1', 'case', 'started');
+  f.rows.at(-1)!.workMs = 0;
+  f.clock.log('1', 'case', 'passed', { result: { ...plan, id: '1', status: 'passed' } });
+  let now = 3000;
+  const waits: number[] = [];
+  const clock = { work: () => now, log: (...args: Parameters<typeof f.clock.log>) => {
+    f.clock.log(...args);
+    f.rows.at(-1)!.workMs = now;
+  } };
+  await loop(f.root, f.rows, f.io.tree, clock, { id: '-', step: 'setup' }, { ...f.services,
+    async run(actions, dir) { return { ...await f.services.run(actions, dir), responsive: true }; },
+    async wait(ms) { waits.push(ms); now += ms; clock.log('-', 'case', 'heartbeat'); },
+  });
+  assert.deepEqual(waits, [7000, 2000]);
+  assert.deepEqual(f.rows.filter(r => r.step === 'case' && r.status === 'started').map(r => r.workMs), [0, 10000]);
+});
+
+test('night output has local time, resume context and quiet target streams', t => {
+  const log = t.mock.method(console, 'log', () => {});
+  const f = fakeNight(t, 0);
+  f.clock.log('-', 'director', 'planned', { batch: [plan] });
+  f.clock.log('1', 'case', 'started');
+  f.clock.log('1', 'shrink', 'started');
+  progress(resumeMessage(f.rows));
+  assert.match(log.mock.calls[0].arguments[0], /^\d\d:\d\d Resumed: tunnel rider, level 1, at shrink$/);
+  assert.deepEqual(targetStdio(true, true), ['pipe', 'ignore', 'pipe']);
+  assert.deepEqual(targetStdio(false, true), ['ignore', 'ignore', 'pipe']);
+  assert.deepEqual(targetStdio(true, false), ['pipe', 'inherit', 'inherit']);
+});
+
 test('expired night finishes the active repair and its fresh seed, then writes a log-only certificate', async t => {
   const f = fakeNight(t, 0);
+  f.rows[0].pace = 60;
+  const log = t.mock.method(console, 'log', () => {});
   f.clock.log('-', 'director', 'planned', { batch: [plan, { ...plan, seed: 2 }] });
   f.clock.log('1', 'case', 'started');
   await f.start();
@@ -352,6 +461,10 @@ test('expired night finishes the active repair and its fresh seed, then writes a
   assert.deepEqual(replay(rows).past.map(p => [p.seed, p.status]), [[1, 'fixed-unverified'], [3, 'passed']]);
   assert.equal(readFileSync(join(f.root, 'certificate.html'), 'utf8'), render(rows));
   assert.equal(rows.at(-1)?.after, 'abc');
+  const lines = log.mock.calls.map(c => c.arguments[0]);
+  for (const pattern of [/Shrunk from \d+ steps to 1/, /repairing \(attempt 1\)/, /Quality gate: skipped/, /Same customer came back: passed/]) {
+    assert.ok(lines.some(line => pattern.test(line)));
+  }
 });
 
 test('one batch, five consecutive crashes, one report even if final HEAD lookup is interrupted', async t => {
@@ -363,6 +476,9 @@ test('one batch, five consecutive crashes, one report even if final HEAD lookup 
   await f.start();
   const rows = entries(f.root);
   assert.equal(replay(rows).crashes, 5);
+  assert.equal(rows.filter(r => r.step === 'torture' && r.why === 'browser unavailable').length, 5);
+  assert.equal(rows.filter(r => r.step === 'case' && r.why === 'browser unavailable').length, 5);
+  for (const role of ['director', 'reporter']) assert.ok(rows.some(r => r.step === role && r.status === 'unusable' && r.why));
   for (const step of ['director', 'reporter']) {
     assert.equal(rows.filter(r => r.step === step && r.status === 'started').length, 1);
   }

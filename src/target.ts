@@ -20,15 +20,20 @@ export function localURL(input: string, base?: string): URL {
 }
 
 const baseURL = 'http://localhost:4100';
-function launch(file: string, cwd: string | URL) {
+export function targetStdio(server: boolean, quiet: boolean) {
+  return [server ? 'pipe' : 'ignore', quiet ? 'ignore' : 'inherit', quiet ? 'pipe' : 'inherit'] as const;
+}
+function launch(file: string, cwd: string | URL, quiet: boolean) {
   const server = file === 'dist/server.js';
   const args = server ? ['--import', new URL('./watch-parent.ts', import.meta.url).href, file] : [file];
   const child = spawn(process.execPath, args, {
     cwd, timeout: server ? 0 : 30000,
     env: { NODE_ENV: 'test', SystemRoot: process.env.SystemRoot },
-    stdio: [server ? 'pipe' : 'ignore', 'inherit', 'inherit'],
+    stdio: [...targetStdio(server, quiet)],
   });
-  return { child, done: once(child, 'close').then(([code]) => code as number | null) };
+  let stderr = '';
+  child.stderr?.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8192); });
+  return { child, stderr: () => stderr, done: once(child, 'close').then(([code]) => code as number | null) };
 }
 
 function checkStopped(): Promise<void> {
@@ -53,8 +58,8 @@ async function counts(): Promise<Counts> {
   return await response.json() as Counts;
 }
 
-async function ready(done: Promise<number | null>) {
-  const exited = done.then(code => { throw new Error(`Server exited during startup (${code})`); });
+async function ready(server: ReturnType<typeof launch>) {
+  const exited = server.done.then(code => { throw new Error(server.stderr() || `Server exited during startup (${code})`); });
   const end = Date.now() + 10000;
   while (Date.now() < end) {
     const available = counts().then(() => true, () => false);
@@ -64,7 +69,7 @@ async function ready(done: Promise<number | null>) {
   throw new Error('Moonlight Snacks did not become ready');
 }
 
-export function moonlightSnacks(cwd: string | URL = new URL('../../moonlight-snacks/', import.meta.url)): Target {
+export function moonlightSnacks(cwd: string | URL = new URL('../../moonlight-snacks/', import.meta.url), quiet = false): Target {
   let server: ReturnType<typeof launch> | undefined;
   async function stop() {
     if (!server) return;
@@ -78,10 +83,11 @@ export function moonlightSnacks(cwd: string | URL = new URL('../../moonlight-sna
     async start() {
       await stop();
       await checkStopped();
-      if (await launch('reset.ts', cwd).done !== 0) throw new Error('Reset failed');
-      server = launch('dist/server.js', cwd);
+      const reset = launch('reset.ts', cwd, quiet);
+      if (await reset.done !== 0) throw new Error(reset.stderr() || 'Reset failed');
+      server = launch('dist/server.js', cwd, quiet);
       try {
-        await ready(server.done);
+        await ready(server);
       } catch (error) {
         await stop();
         throw error;
