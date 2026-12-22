@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import { test, type TestContext } from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -244,11 +246,15 @@ for (const step of ['shrink', 'repair', 'verify']) {
   });
 }
 
-test('headless calls pass data in files, clean up and log both success and failure', async t => {
+test('headless calls send prompts via stdin, clean up and log both success and failure', async t => {
   const folder = temp(t);
   const calls: Call[] = [];
   const log = (call: Call) => calls.push(call);
-  const prompt = 'shop text & not a command';
+  const prompt = `\nshop text & "quotes" 'café' 東京\r\n${'x'.repeat(100 * 1024)}\n`;
+  function checkArgs(args: string[]) {
+    assert.equal(args[args.indexOf('--prompt') + 1], '-');
+    assert.doesNotMatch(args.join(' '), /shop text|café|東京|x{100}/);
+  }
   const exe = process.env.TIRION_PATH;
   process.env.TIRION_PATH = 'fake-tirion';
   t.after(() => {
@@ -256,28 +262,36 @@ test('headless calls pass data in files, clean up and log both success and failu
     else process.env.TIRION_PATH = exe;
   });
   let file = '';
-  assert.equal(await invoke(prompt, undefined, log, async (program, args, options) => {
+  assert.equal(await invoke(prompt, undefined, log, (program, args, options) => {
     assert.equal(program, 'fake-tirion');
     assert.equal(options.shell, false);
     assert.deepEqual(readdirSync(options.cwd), []);
-    assert.ok(!args.includes(prompt));
+    checkArgs(args);
     const value = (flag: string) => args[args.indexOf(flag) + 1];
     assert.equal(value('--mode'), 'ask');
-    assert.equal(value('--prompt')[0], '@');
-    file = value('--prompt').slice(1);
-    assert.equal(readFileSync(file, 'utf8'), prompt);
-    writeFileSync(value('--result-file'), JSON.stringify({ session_id: 'abc' }));
-    writeFileSync(value('-o'), 'answer\n');
+    file = value('--result-file');
+    assert.deepEqual(readdirSync(join(file, '..')), ['empty']);
+    writeFileSync(file, JSON.stringify({ session_id: 'abc' }));
+    const stdin = new PassThrough();
+    const task = text(stdin).then(input => {
+      assert.equal(input, prompt);
+      writeFileSync(value('-o'), 'answer\n');
+    });
+    return Object.assign(task, { child: { stdin } });
   }), 'answer');
   assert.ok(!existsSync(file));
-  await assert.rejects(invoke(prompt, folder, log, async (_, args, options) => {
+  await assert.rejects(invoke(prompt, folder, log, (_, args, options) => {
+    checkArgs(args);
     assert.equal(options.cwd, folder);
     assert.equal(options.timeout, 900000);
     assert.equal(options.shell, false);
     assert.ok(!args.includes('--allow-network'));
     assert.ok(args.includes('build') && args.includes('workspace') && args.includes('allow-and-record'));
-    throw Object.assign(new Error('editor unavailable'), { code: 1 });
-  }), /editor unavailable/);
+    const stdin = new PassThrough();
+    stdin.destroy(Object.assign(new Error('broken pipe'), { code: 'EPIPE' }));
+    const task = Promise.reject(Object.assign(new Error('editor unavailable'), { code: 1 }));
+    return Object.assign(task, { child: { stdin } });
+  }), { code: 1 });
   assert.deepEqual(calls.map(c => [c.mode, c.session, c.exitCode]), [['ask', 'abc', 0], ['build', null, 1]]);
 });
 
