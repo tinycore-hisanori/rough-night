@@ -1,0 +1,19 @@
+{
+  "name": "rough-night",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=src/*.ts --test-coverage-exclude=**/*.test.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info",
+    "typecheck": "tsc --noEmit",
+    "try": "node src/try.ts"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.9.0",
+    "playwright": "1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}
