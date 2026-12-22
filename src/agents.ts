@@ -1,5 +1,6 @@
 import { agent, runAgent, type ModelProvider } from '@future-agi/omega-core';
 import { customers, type Level } from './customers.ts';
+import { validReport, template, type Facts } from './report.ts';
 import { ask } from './tirion.ts';
 
 export type Plan = { customer: keyof typeof customers; level: Level; seed: number; reason: string };
@@ -13,7 +14,7 @@ Return only a JSON array of exactly 12 cases, never an empty array, even with no
 Give reason as one short sentence for the morning report. Example element: {"customer":"tunnel-rider","level":1,"seed":731,"reason":"Check whether a lost reply causes a duplicate order."}`);
 const inspector = role('Inspector', `Judge the result independently; you do not have to agree with the test. Choose bug if a normal shop owner would call the result wrong for this customer, expected if the shop did what it promises, and needs-human only if the facts contradict each other.
 Return only JSON {"decision":"bug" or "expected" or "needs-human","sentence":"one sentence"}.`);
-const reporter = role('Reporter', 'Summarize only these recorded counts in at most 120 words. Use digits for numbers. No speculation.');
+const reporter = role('Reporter', 'Write the opening of the morning report for the shop’s developers. The JSON holds the facts of the night. Hand over the keys like a dry, kind night porter: light humour, no exaggeration or speculation. Be honest about failures and crashes; mention them explicitly, including repairs undone and work left for a person. Use digits for numbers, only recorded figures, at most 90 words. Return just the opening.');
 export const cells = (Object.keys(customers) as Plan['customer'][]).flatMap(customer =>
   ([1, 2, 3] as const).map(level => ({ customer, level })));
 const key = (p: Plan) => `${p.customer}:${p.level}:${p.seed}`;
@@ -94,15 +95,13 @@ export function agents(think: typeof ask = ask) {
       } catch (error) { reject?.(error); }
       return { decision: 'needs-human', sentence: 'No reliable inspection.' };
     },
-    async report(facts: Record<string, number>, reject?: Rejected) {
+    async report(facts: Facts, reject?: Rejected) {
       try {
         const text = await call(reporter, facts);
-        const numbers = text.match(/[+-]?\p{N}+(?:[.,]\p{N}+)*(?:[eE][+-]?\d+)?/gu) ?? [];
-        if (text && text.split(/\s+/).length <= 120 && numbers.every(n => Object.values(facts).map(String).includes(n))
-          && !/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty|hundred|thousand|million)\b/i.test(text)) return text;
+        if (validReport(text, facts)) return text;
         reject?.(`Empty, overlong or unsupported report counts: ${text.slice(0, 120)}`);
       } catch (error) { reject?.(error); }
-      return Object.entries(facts).map(([k, v]) => `${k}: ${v}`).join('; ') + '.';
+      return template(facts);
     },
   };
 }

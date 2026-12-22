@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { factsFor } from '../src/report.ts';
+import { basename, join } from 'node:path';
 import { agents, cells, type Plan } from '../src/agents.ts';
 import { load, runCase, save, type Services } from '../src/crew.ts';
 import { invoke, type Call } from '../src/tirion.ts';
@@ -34,11 +35,15 @@ function fixture(t: TestContext, gate: Gate = 'passed', red = false) {
     async inspect() { return { decision: 'bug', sentence: 'Broken.' }; },
     async repair() { calls.repairs++; },
     tree: {
-      folder: root, async crewHead() { return 'crew'; }, async checkTree() {}, fingerprint: () => 'original', async changes() { return 'shop.ts'; }, async head() { return commit ?? 'base'; }, async tests() { return 3; },
+      folder: root, async patch() { return '-old\n+new'; }, async crewHead() { return 'crew'; }, async checkTree() {}, fingerprint: () => 'original', async changes() { return 'shop.ts'; }, async head() { return commit ?? 'base'; }, async tests() { return 3; },
       async setup() { return 'base'; }, async committed() { return commit; },
-      async verify() { calls.commits++; return commit = 'abc'; },
+      async verify(id, base) {
+        assert.equal(base, id === '1-retry' ? 'def' : 'base');
+        calls.commits++;
+        return commit = id === '1-retry' ? 'second' : 'abc';
+      },
       async restore(base) { assert.equal(base, 'base'); calls.restores++; },
-      async pushRevert() { return ''; }, async publish() { return gate; }, async revert() { calls.reverts++; return 'def'; },
+      async pushRevert() { return ''; }, async publish() { return gate; }, async revert() { calls.reverts++; commit = undefined; return 'def'; },
     },
   };
   return { io, calls, root, run: () => runCase(root, '1', plan, io) };
@@ -66,8 +71,70 @@ test('both retests run and red reverts', async t => {
   const r = await f.run();
   assert.deepEqual(r.retest, [false, false]);
   assert.equal(r.status, 'not-fixed');
+  assert.equal(f.calls.reverts, 2);
+});
+test('retry resumes after its commit and between return visits without repeating work', async t => {
+  const f = fixture(t);
+  const prompts: string[] = [];
+  const gates: string[] = [];
+  const state = join(f.root, '1', 'state.json');
+  const cp = join(f.root, '1', 'checkpoint.json');
+  const run = f.io.run!;
+  const verify = f.io.tree.verify;
+  let snapshot: unknown, checkpoint: unknown;
+  const capture = () => { snapshot = load(state); checkpoint = load(cp); };
+  const resume = () => { save(state, snapshot); save(cp, checkpoint); return f.run(); };
+  f.io.repair = async prompt => { prompts.push(prompt); };
+  f.io.tree.verify = async (...args) => {
+    const id = await verify(...args);
+    if (id === 'second') capture();
+    return id;
+  };
+  f.io.tree.publish = async sha => { gates.push(sha); return 'passed'; };
+  let returns = 0;
+  f.io.run = async (actions, dir) => {
+    const record = await run(actions, dir);
+    if (f.calls.commits === 1) record.responsive = actions.length === 1;
+    if (f.calls.commits === 2 && ++returns === 1) throw new Error('stop after commit');
+    if (returns === 3) { capture(); throw new Error('stop after full script'); }
+    return record;
+  };
+  await assert.rejects(f.run());
+  gates.pop(); // Discard publication after the simulated kill at commit.
+  await assert.rejects(resume());
+  const r = await resume();
+  assert.equal(r.status, 'fixed');
+  assert.deepEqual(r.previous?.[0].retest, [false, true]);
+  assert.equal(r.previous?.[0].revert, 'def');
+  assert.deepEqual(r.retest, [true, true]);
+  assert.deepEqual(gates, ['abc', 'second']);
+  assert.equal(returns, 4);
+  assert.equal(f.calls.commits, 2);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /quality gate: passed/);
+  assert.match(prompts[1], /Full script: failed; short script: passed/);
+  assert.match(prompts[1], /train enters a tunnel/);
+  assert.match(prompts[1], /-old\n\+new/);
+  const html = render([{ time: '', case: '1', workMs: 1, step: 'night', status: 'finished', result: r }]);
+  assert.match(html, /PASSED AFTER REPAIR/);
+  assert.match(html, /3 runs/);
+  assert.match(html, /full script failed[^]*Undone[^]*second[^]*full script passed/);
+});
+
+test('a verification failure uses up the spare attempt before retesting', async t => {
+  const f = fixture(t, 'passed', true);
+  const verify = f.io.tree.verify;
+  f.io.tree.verify = async (...args) => {
+    if (f.calls.repairs === 1) throw new Error('tests failed');
+    return verify(...args);
+  };
+  const r = await f.run();
+  assert.equal(r.status, 'not-fixed');
+  assert.equal(r.previous?.[0].failedAt, 'verification');
+  assert.equal(f.calls.repairs, 2);
   assert.equal(f.calls.reverts, 1);
 });
+
 test('repair and verify failures keep the redacted single-line end of stderr', async t => {
   const f = fixture(t);
   process.env.ROUGH_NIGHT_TEST_SECRET = 'sensitive-value';
@@ -128,7 +195,7 @@ for (const shortFails of [true, false]) {
     const r = await f.run();
     assert.deepEqual(r.retest, [shortFails, !shortFails]);
     assert.equal(r.status, 'not-fixed');
-    assert.equal(f.calls.reverts, 1);
+    assert.equal(f.calls.reverts, 2);
   });
 }
 
@@ -230,7 +297,7 @@ test('Omega agents validate answers and use fallbacks', async () => {
     assert.deepEqual(await crew.plan(past, []), batch);
   }
   answer = '99 passed';
-  assert.equal(await crew.report({ passed: 3 }), 'passed: 3.');
+  assert.match(await crew.report({ passed: 3 }), /We ran 3 tests/);
   answer = '3 passed';
   assert.equal(await crew.report({ passed: 3 }), answer);
   assert.equal((await crew.inspect({})).decision, 'needs-human');
@@ -347,8 +414,43 @@ test('certificate escapes logged text and handles an empty night', () => {
       verdict: { pass: false, failures: [] }, retest: [true, true] } }]);
   assert.doesNotMatch(html, /<script>|javascript:|No failures found/);
   assert.match(html, /&lt;script&gt;&quot;&amp;/);
-  assert.match(html, /FAIL \(1\)/);
-  assert.match(html, /PASS \(2\)/);
+  assert.match(html, /× FAIL/);
+  assert.doesNotMatch(html, /✓ PASS/);
+});
+
+test('porter rejects evasive handovers; legacy clips and failures survive grouping', async () => {
+  const row: Entry = { time: '2026-12-22T22:39:18.834Z', workMs: 1800000, case: '6', step: 'case', status: 'not-fixed',
+    result: { ...plan, customer: 'cannot-wait', level: 2, id: '6', status: 'not-fixed', clip: '6/uuid/page@abc.webm',
+      verdict: { pass: false, failures: [{ rule: 'one-record', detail: '2 records' }] }, steps: ['Delay the next POST reply by 2000 ms'],
+      commit: 'a'.repeat(40), gate: 'passed', retest: [false, true], revert: 'b'.repeat(40) } };
+  const rows: Entry[] = [row, { ...row, result: undefined, status: 'resumed' },
+    { ...row, result: { ...row.result!, id: '7', level: 3 }, status: 'finished', report: 'No task requested yet.' }];
+  const facts = factsFor(rows);
+  assert.equal(facts.undone, 2);
+  assert.equal(facts.waiting, 2);
+  assert.equal(facts.workingHours, 0.5);
+  assert.equal(facts.resumes.length, 1);
+  let answer = '', prompt = '';
+  const team = agents(async input => { prompt = input; return answer; });
+  for (answer of ['No task requested yet.', '2 tests ran.', '2 tests, no failures.', '2 failures. '.repeat(46)]) {
+    assert.match(await team.report(facts), /recorded 2 failures/);
+  }
+  answer = '2 failures; 2 repairs undone.';
+  assert.equal(await team.report(facts), answer);
+  assert.match(prompt, /night porter/);
+  assert.match(prompt, /The one who cannot wait/);
+  assert.match(prompt, /2 records/);
+  const html = render(rows);
+  assert.match(html, /NOT YET/);
+  assert.equal(html.match(/<article /g)?.length, 1);
+  assert.equal(html.match(/<ol>/g)?.length, 1);
+  assert.match(html, /<video controls muted playsinline preload="metadata" src="6\/uuid\/page%40abc.webm"/);
+  assert.doesNotMatch(html.split('<details>')[0], /No task requested|POST|a{40}|T22:39|✓ PASS/);
+  assert.match(html, /a{40}/);
+  const pass = { ...row, status: 'finished', result: { ...plan, customer: 'cannot-wait' as const, level: 2 as const,
+    id: '8', status: 'passed' as const, verdict: { pass: true, failures: [] } } };
+  assert.match(render([row, pass]), /aria-label="PASSED"/);
+  assert.match(render([pass]), /No failures found/);
 });
 
 test('lock excludes a second start, then permits a new owner', t => {
@@ -464,8 +566,8 @@ test('confirmed repeats link to the first human case across resume until a retai
   }
   const rows = entries(f.root);
   const html = render(rows);
-  assert.match(html, /Case 1 .*needs-human · known: 2/);
-  assert.doesNotMatch(html, /Case [23] ·/);
+  assert.equal(html.match(/<article /g)?.length, 1);
+  assert.equal(html.match(/repeat of 1/g)?.length, 2);
   for (const status of ['not-fixed', 'fixed', 'fixed-unverified'] as const) {
     const result = { ...plan, customer: 'cat' as const, status, id: '4' };
     const state = replay([...rows, { ...rows[0], result }]);
@@ -516,7 +618,7 @@ test('expired night finishes the active repair and its fresh seed, then writes a
   await f.start();
   const rows = entries(f.root);
   assert.deepEqual(replay(rows).past.map(p => [p.seed, p.status]), [[1, 'fixed-unverified'], [3, 'passed']]);
-  assert.equal(readFileSync(join(f.root, 'certificate.html'), 'utf8'), render(rows));
+  assert.equal(readFileSync(join(f.root, 'certificate.html'), 'utf8'), render(rows, basename(f.root)));
   assert.equal(rows.at(-1)?.after, 'abc');
   const lines = log.mock.calls.map(c => c.arguments[0]);
   for (const pattern of [/Shrunk from \d+ steps to 1/, /repairing \(attempt 1\)/, /Quality gate: skipped/, /Same customer came back: passed/]) {
@@ -540,5 +642,5 @@ test('one batch, five consecutive crashes, one report even if final HEAD lookup 
     assert.equal(rows.filter(r => r.step === step && r.status === 'started').length, 1);
   }
   assert.equal(rows.at(-1)?.status, 'finished');
-  assert.match(rows.at(-1)?.report ?? '', /crashed: 5/);
+  assert.match(rows.at(-1)?.report ?? '', /5 tests crashed/);
 });

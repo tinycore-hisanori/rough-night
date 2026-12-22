@@ -84,6 +84,7 @@ export function worktree(root: string, id: string, run = command,
   return {
     crewHead: () => run(resolve('.'), 'git', ['rev-parse', 'HEAD']),
     folder, head, tests, publish, checkTree, fingerprint: () => fingerprint(source),
+    patch: (sha: string) => git('show', '--format=', '--no-ext-diff', sha),
     changes: (sha: string) => git('show', '--stat', '--format=', sha),
     async setup() {
       if (!existsSync(join(folder, '.git'))) {

@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { agents, fresh, type Plan } from './agents.ts';
+import { factsFor } from './report.ts';
 import { certificate } from './certificate.ts';
-import { failureKey, load, result, runCase, type Result, type Services } from './crew.ts';
+import { failureKey, load, repairId, result, runCase, type Result, type Services } from './crew.ts';
 import { acquire, entries, journal, nightPath, why, type Entry } from './log.ts';
 import { ask, repair, type Call } from './tirion.ts';
 import { worktree, type Tree } from './worktree.ts';
@@ -58,7 +59,7 @@ async function recover(root: string, id: string, plan: Plan, tree: Tree): Promis
   const state = existsSync(path) ? load(path) : undefined;
   const failed: Result = { ...(state ? result(state) : plan), id, status: 'crashed' };
   if (state?.base && !state.revert && !state.status) {
-    failed.commit ??= await tree.committed(id);
+    failed.commit ??= await tree.committed(repairId(failed));
     if (failed.commit) failed.revert = await tree.revert(failed.commit);
     else await tree.restore(state.base);
   }
@@ -137,14 +138,12 @@ export async function loop(root: string, rows: Entry[], tree: Tree, clock: Clock
     progress(`${customer(plan)}: ${outcome.status}`);
   }
   cursor.id = '-';
-  const { past, crashes } = replay(rows);
+  const { crashes } = replay(rows);
   if (crashes >= 5) event('night', 'crash-limit');
-  const counts: Record<string, number> = { cases: past.length };
-  for (const { status } of past) counts[status] = (counts[status] ?? 0) + 1;
   let report = rows.find(r => r.step === 'reporter' && r.status === 'done')?.report;
   if (!report) {
     event('reporter', 'started');
-    report = await team.report(counts, rejected('reporter'));
+    report = await team.report(factsFor(rows), rejected('reporter'));
     log('-', 'reporter', 'done', { report });
   }
   log('-', 'night', 'finished', { report, after: await tree.head() });
