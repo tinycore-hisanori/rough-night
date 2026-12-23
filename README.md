@@ -1,5 +1,33 @@
 # Rough Night
 
+**Phones get drop tests. Your web app gets a rough night.**
+
+A crew of agents tortures a web app while you sleep, repairs what breaks, checks the repair, and then sends the same difficult customer back in. In the morning you get a test certificate.
+
+[Watch the video (2:29)](https://github.com/tinycore-hisanori/rough-night/releases/download/night-2026-12-23/rough-night-demo.mp4) · [Night log](evidence/night-2026-12-23.jsonl) · [Certificate with recordings](https://github.com/tinycore-hisanori/rough-night/releases/tag/night-2026-12-23) · [SonarQube](https://sonarcloud.io/project/overview?id=tinycore-hisanori_rough-night)
+
+## One real night
+
+We asked Tirion for an ordinary snack shop, [Moonlight Snacks](https://github.com/tinycore-hisanori/moonlight-snacks), and planted no bugs. All of its tests passed. Then the crew ran from 10:09 to 16:39 (JST) on 23 December 2026, with nobody at the desk.
+
+| | |
+|---|---|
+| Unattended | 6 h 30 min, longest gap in the log 60 s |
+| Tests | 366 |
+| Failures found | 2, both double orders |
+| Repairs kept | 2, both passed the quality gate and the return visit ([pull request](https://github.com/tinycore-hisanori/moonlight-snacks/pull/2)) |
+| Undone, crashed, left for a person | 0 |
+
+Both failures were found and repaired in the first 13 minutes. The other hours checked, with new seeds, that they stayed repaired. The Director's answer was unusable 22 times; each time the built-in plan took over. The night ran at commit `a5c2709`. The five SonarQube findings fixed after it do not change the crew's behaviour.
+
+In a rehearsal, one repair passed every test and the quality gate, and the same customer still broke the shop. The crew undid it. Clean code is not the same as a happy customer.
+
+**Pull the plug:** in a separate short run, the process was killed in the middle of `shrink` and resumed at the same customer and step. The console output and log are in [evidence/plug-recording.json](evidence/plug-recording.json).
+
+<img src="evidence/certificate.jpg" alt="The certificate of the night: passed after repair, 366 tests, 2 failures found, 2 repaired" width="600">
+
+## How it works
+
 Rough Night runs reproducible Playwright customer scripts against **Moonlight Snacks** on `localhost:4100`. It checks for uncaught page errors, HTTP 5xx responses, more new records than distinct customer wishes, and a page that fails to respond within three seconds. Console errors are evidence, not failures by themselves.
 
 Choose `tunnel-rider` (lost replies), `cannot-wait` (late replies and cart revisits), `rapid-clicker` (click bursts), or `cat` (keyboard runs without a named wish). Levels range from 1 to 3. Repeat the customer, level and seed to regenerate the actions, not necessarily their timing or outcome.
@@ -56,4 +84,11 @@ npm run try -- --customer tunnel-rider --level 1 --seed 1 --shrink
 
 Use a trusted demo checkout. Browser targets are local, but Tirion's model provider, configured Sonar lookup and optional publishing may need connectivity. The repair tool list excludes shell and network tools; this is not an OS network sandbox. Worktree checks and a metadata fingerprint of the original shop (including shared dependencies, excluding Git metadata) are not a machine-wide file audit. Test counts cannot prove that a regression test is meaningful. Review the branch, evidence and any failed revert push before merging. Worktrees and branches remain for that review.
 
-Tirion wrote the code. Claude was used for planning, prompts and checks.
+## Built with
+
+- **[Tirion](https://www.sonarsource.com/)** wrote the crew, its tests and the demo shop. It also makes the repairs at night and answers for the three agents.
+- **[Omega](https://www.npmjs.com/package/@future-agi/omega-core)** runs the agents and the checkpointed workflow.
+- **SonarQube Cloud** decides whether a repair may stay.
+- **Claude** was used for planning, prompts, checks, this README and the video. The voice in the video is Kokoro text-to-speech.
+
+MIT licence.

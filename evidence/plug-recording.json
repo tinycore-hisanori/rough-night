@@ -1,0 +1,733 @@
+{
+ "id": "2026-12-23T07-52-45-491Z",
+ "events": [
+  {
+   "ms": 0,
+   "time": "2026-12-23T07:52:40.423Z",
+   "kind": "command",
+   "text": "npm run night -- --hours 0.05 --pace 0"
+  },
+  {
+   "ms": 5069,
+   "time": "2026-12-23T07:52:45.492Z",
+   "kind": "out",
+   "text": "16:52 Night 2026-12-23T07-52-45-491Z: runs\\2026-12-23T07-52-45-491Z"
+  },
+  {
+   "ms": 7033,
+   "time": "2026-12-23T07:52:47.456Z",
+   "kind": "out",
+   "text": "16:52 director: started"
+  },
+  {
+   "ms": 24632,
+   "time": "2026-12-23T07:53:05.055Z",
+   "kind": "out",
+   "text": "16:53 director unusable: No usable JSON: Ready for your next instructions."
+  },
+  {
+   "ms": 45655,
+   "time": "2026-12-23T07:53:26.078Z",
+   "kind": "out",
+   "text": "16:53 tunnel rider, level 1 (seed 381746205)"
+  },
+  {
+   "ms": 47452,
+   "time": "2026-12-23T07:53:27.875Z",
+   "kind": "out",
+   "text": "16:53 tunnel rider, level 1: 2 records for 1 distinct wish(es)"
+  },
+  {
+   "ms": 47456,
+   "time": "2026-12-23T07:53:27.879Z",
+   "kind": "out",
+   "text": "16:53 confirm: started"
+  },
+  {
+   "ms": 52453,
+   "time": "2026-12-23T07:53:32.876Z",
+   "kind": "out",
+   "text": "16:53 shrink: started"
+  },
+  {
+   "ms": 60533,
+   "time": "2026-12-23T07:53:40.956Z",
+   "kind": "command",
+   "text": "taskkill /T /F /PID 41268"
+  },
+  {
+   "ms": 60779,
+   "time": "2026-12-23T07:53:41.202Z",
+   "kind": "killed",
+   "text": "The process is gone."
+  },
+  {
+   "ms": 64792,
+   "time": "2026-12-23T07:53:45.215Z",
+   "kind": "command",
+   "text": "npm run night -- --resume 2026-12-23T07-52-45-491Z"
+  },
+  {
+   "ms": 69391,
+   "time": "2026-12-23T07:53:49.814Z",
+   "kind": "out",
+   "text": "16:53 Night 2026-12-23T07-52-45-491Z: runs\\2026-12-23T07-52-45-491Z"
+  },
+  {
+   "ms": 69391,
+   "time": "2026-12-23T07:53:49.814Z",
+   "kind": "out",
+   "text": "16:53 Resumed: tunnel rider, level 1, at shrink"
+  },
+  {
+   "ms": 69548,
+   "time": "2026-12-23T07:53:49.971Z",
+   "kind": "out",
+   "text": "16:53 shrink: started"
+  },
+  {
+   "ms": 181170,
+   "time": "2026-12-23T07:55:41.593Z",
+   "kind": "out",
+   "text": "16:55 Shrunk from 12 steps to 7"
+  },
+  {
+   "ms": 195944,
+   "time": "2026-12-23T07:55:56.367Z",
+   "kind": "out",
+   "text": "16:55 Inspector: bug — Retrying the same order created two orders and deducted stock twice for a single customer wish."
+  },
+  {
+   "ms": 200816,
+   "time": "2026-12-23T07:56:01.239Z",
+   "kind": "out",
+   "text": "16:56 Tirion is repairing (attempt 1)"
+  },
+  {
+   "ms": 257239,
+   "time": "2026-12-23T07:56:57.662Z",
+   "kind": "out",
+   "text": "16:56 verify: started"
+  },
+  {
+   "ms": 262989,
+   "time": "2026-12-23T07:57:03.412Z",
+   "kind": "out",
+   "text": "16:57 Quality gate: skipped"
+  },
+  {
+   "ms": 265996,
+   "time": "2026-12-23T07:57:06.419Z",
+   "kind": "out",
+   "text": "16:57 Same customer came back: passed"
+  },
+  {
+   "ms": 266011,
+   "time": "2026-12-23T07:57:06.434Z",
+   "kind": "out",
+   "text": "16:57 tunnel rider, level 1: fixed-unverified"
+  },
+  {
+   "ms": 266011,
+   "time": "2026-12-23T07:57:06.434Z",
+   "kind": "out",
+   "text": "16:57 Fresh seed: tunnel rider, level 1 (seed 1)"
+  },
+  {
+   "ms": 267860,
+   "time": "2026-12-23T07:57:08.283Z",
+   "kind": "out",
+   "text": "16:57 tunnel rider, level 1: passed"
+  },
+  {
+   "ms": 267860,
+   "time": "2026-12-23T07:57:08.283Z",
+   "kind": "out",
+   "text": "16:57 reporter: started"
+  },
+  {
+   "ms": 285296,
+   "time": "2026-12-23T07:57:25.719Z",
+   "kind": "out",
+   "text": "16:57 Finished: Good morning. Here are the keys. The night brought 2 cases, 1 failure and 0 crashes. The tunnel rider got 2 records for 1 wish. Generous, but against shop rules. The repair is in place but unverified. Repairs undone: 0. That leaves 1 case waiting for a person to verify the fix."
+  },
+  {
+   "ms": 285347,
+   "time": "2026-12-23T07:57:25.770Z",
+   "kind": "end",
+   "text": "Exit code 0"
+  }
+ ],
+ "log": [
+  {
+   "node": "v24.22.3",
+   "crewCommit": "a5c27091016c829ec5b7ae80da56cdf3ba35f4cd",
+   "omega": "1.9.0",
+   "target": "Moonlight Snacks",
+   "budget": 180000,
+   "publish": false,
+   "pace": 0,
+   "time": "2026-12-23T07:52:45.527Z",
+   "workMs": 35,
+   "case": "-",
+   "step": "setup",
+   "status": "started"
+  },
+  {
+   "before": "4cdc4ebe38e34a50d18cbfd322285b65af3cf438",
+   "time": "2026-12-23T07:52:47.456Z",
+   "workMs": 1963,
+   "case": "-",
+   "step": "setup",
+   "status": "ready"
+  },
+  {
+   "time": "2026-12-23T07:52:47.456Z",
+   "workMs": 1964,
+   "case": "-",
+   "step": "director",
+   "status": "started"
+  },
+  {
+   "call": {
+    "mode": "ask",
+    "session": "sess_8242e4212e5c1604",
+    "durationMs": 17202,
+    "exitCode": 0
+   },
+   "time": "2026-12-23T07:53:05.048Z",
+   "workMs": 19555,
+   "case": "-",
+   "step": "director",
+   "status": "tirion"
+  },
+  {
+   "why": "No usable JSON: Ready for your next instructions.",
+   "time": "2026-12-23T07:53:05.055Z",
+   "workMs": 19562,
+   "case": "-",
+   "step": "director",
+   "status": "unusable"
+  },
+  {
+   "call": {
+    "mode": "ask",
+    "session": "sess_851cdd539ce33f54",
+    "durationMs": 21016,
+    "exitCode": 0
+   },
+   "time": "2026-12-23T07:53:26.075Z",
+   "workMs": 40583,
+   "case": "-",
+   "step": "director",
+   "status": "tirion"
+  },
+  {
+   "batch": [
+    {
+     "customer": "tunnel-rider",
+     "level": 1,
+     "seed": 381746205,
+     "reason": "Check whether a brief connection loss preserves the cart."
+    },
+    {
+     "customer": "tunnel-rider",
+     "level": 2,
+     "seed": 2948173651,
+     "reason": "Check whether a lost checkout reply causes a duplicate order."
+    },
+    {
+     "customer": "tunnel-rider",
+     "level": 3,
+     "seed": 1736509284,
+     "reason": "Check whether repeated disconnects leave payment and order status consistent."
+    },
+    {
+     "customer": "cannot-wait",
+     "level": 1,
+     "seed": 407219683,
+     "reason": "Check whether leaving during loading preserves selected items."
+    },
+    {
+     "customer": "cannot-wait",
+     "level": 2,
+     "seed": 3258910476,
+     "reason": "Check whether refreshing during checkout creates duplicate orders."
+    },
+    {
+     "customer": "cannot-wait",
+     "level": 3,
+     "seed": 2184739560,
+     "reason": "Check whether abandoning and restarting checkout produces the correct total."
+    },
+    {
+     "customer": "rapid-clicker",
+     "level": 1,
+     "seed": 950362817,
+     "reason": "Check whether rapid quantity changes produce the correct cart total."
+    },
+    {
+     "customer": "rapid-clicker",
+     "level": 2,
+     "seed": 3691748205,
+     "reason": "Check whether repeated checkout clicks submit only one order."
+    },
+    {
+     "customer": "rapid-clicker",
+     "level": 3,
+     "seed": 1468205739,
+     "reason": "Check whether simultaneous cart updates and checkout preserve order accuracy."
+    },
+    {
+     "customer": "cat",
+     "level": 1,
+     "seed": 2785031642,
+     "reason": "Check whether shop labels remain readable when preferred fonts are unavailable."
+    },
+    {
+     "customer": "cat",
+     "level": 2,
+     "seed": 613947028,
+     "reason": "Check whether unexpected clicks accidentally remove cart items."
+    },
+    {
+     "customer": "cat",
+     "level": 3,
+     "seed": 4126853971,
+     "reason": "Check whether random inputs and missing fonts leave checkout controls usable."
+    }
+   ],
+   "time": "2026-12-23T07:53:26.078Z",
+   "workMs": 40586,
+   "case": "-",
+   "step": "director",
+   "status": "planned"
+  },
+  {
+   "time": "2026-12-23T07:53:26.078Z",
+   "workMs": 40586,
+   "case": "1",
+   "step": "case",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:53:26.097Z",
+   "workMs": 40605,
+   "case": "1",
+   "step": "torture",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:53:27.871Z",
+   "workMs": 42379,
+   "case": "1",
+   "step": "torture",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:53:27.874Z",
+   "workMs": 42381,
+   "case": "1",
+   "step": "judge",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:53:27.876Z",
+   "workMs": 42384,
+   "case": "1",
+   "step": "judge",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:53:27.879Z",
+   "workMs": 42386,
+   "case": "1",
+   "step": "confirm",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:53:32.873Z",
+   "workMs": 47381,
+   "case": "1",
+   "step": "confirm",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:53:32.876Z",
+   "workMs": 47383,
+   "case": "1",
+   "step": "shrink",
+   "status": "started"
+  },
+  {
+   "node": "v24.22.3",
+   "crewCommit": "a5c27091016c829ec5b7ae80da56cdf3ba35f4cd",
+   "omega": "1.9.0",
+   "stoppedMs": 16974,
+   "time": "2026-12-23T07:53:49.850Z",
+   "workMs": 47418,
+   "case": "1",
+   "step": "shrink",
+   "status": "resumed"
+  },
+  {
+   "after": "4cdc4ebe38e34a50d18cbfd322285b65af3cf438",
+   "time": "2026-12-23T07:53:49.943Z",
+   "workMs": 47511,
+   "case": "1",
+   "step": "shrink",
+   "status": "head"
+  },
+  {
+   "time": "2026-12-23T07:53:49.971Z",
+   "workMs": 47540,
+   "case": "1",
+   "step": "shrink",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:54:49.862Z",
+   "workMs": 107430,
+   "case": "1",
+   "step": "shrink",
+   "status": "heartbeat"
+  },
+  {
+   "time": "2026-12-23T07:55:41.594Z",
+   "workMs": 159163,
+   "case": "1",
+   "step": "shrink",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:55:41.602Z",
+   "workMs": 159170,
+   "case": "1",
+   "step": "inspect",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:55:49.874Z",
+   "workMs": 167443,
+   "case": "1",
+   "step": "inspect",
+   "status": "heartbeat"
+  },
+  {
+   "call": {
+    "mode": "ask",
+    "session": "sess_4728961a09309c3d",
+    "durationMs": 14713,
+    "exitCode": 0
+   },
+   "time": "2026-12-23T07:55:56.362Z",
+   "workMs": 173930,
+   "case": "1",
+   "step": "inspect",
+   "status": "tirion"
+  },
+  {
+   "time": "2026-12-23T07:55:56.369Z",
+   "workMs": 173937,
+   "case": "1",
+   "step": "inspect",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:55:56.370Z",
+   "workMs": 173939,
+   "case": "1",
+   "step": "repair",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:56:49.884Z",
+   "workMs": 227453,
+   "case": "1",
+   "step": "repair",
+   "status": "heartbeat"
+  },
+  {
+   "call": {
+    "mode": "build",
+    "session": "sess_1d2e75ed20ae5fd0",
+    "durationMs": 56416,
+    "exitCode": 0
+   },
+   "time": "2026-12-23T07:56:57.657Z",
+   "workMs": 235225,
+   "case": "1",
+   "step": "repair",
+   "status": "tirion"
+  },
+  {
+   "time": "2026-12-23T07:56:57.660Z",
+   "workMs": 235228,
+   "case": "1",
+   "step": "repair",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:56:57.662Z",
+   "workMs": 235230,
+   "case": "1",
+   "step": "verify",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:03.371Z",
+   "workMs": 240939,
+   "case": "1",
+   "step": "verify",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:57:03.374Z",
+   "workMs": 240942,
+   "case": "1",
+   "step": "gate",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:03.413Z",
+   "workMs": 240981,
+   "case": "1",
+   "step": "gate",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:03.416Z",
+   "workMs": 240984,
+   "case": "1",
+   "step": "retest",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:06.421Z",
+   "workMs": 243990,
+   "case": "1",
+   "step": "retest",
+   "status": "fixed-unverified"
+  },
+  {
+   "time": "2026-12-23T07:57:06.424Z",
+   "workMs": 243993,
+   "case": "1",
+   "step": "record",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:06.426Z",
+   "workMs": 243995,
+   "case": "1",
+   "step": "record",
+   "status": "fixed-unverified"
+  },
+  {
+   "result": {
+    "customer": "tunnel-rider",
+    "level": 1,
+    "seed": 381746205,
+    "reason": "Check whether a brief connection loss preserves the cart.",
+    "id": "1",
+    "clip": "1/4f36ace4-8c5f-4785-8725-28f11310c3e4/page@a11aaf9a028f14f867a80b3d5c2b5545.webm",
+    "verdict": {
+     "pass": false,
+     "failures": [
+      {
+       "rule": "one-record",
+       "detail": "2 records for 1 distinct wish(es)"
+      }
+     ]
+    },
+    "steps": [
+     "Open the products page",
+     "Add product 1 to the cart",
+     "Open the cart",
+     "Enter Night Owl in Customer name",
+     "The train enters a tunnel: the shop gets the order, the customer gets no answer",
+     "Click Place order",
+     "Click Place order"
+    ],
+    "rule": "one-record",
+    "inspection": {
+     "decision": "bug",
+     "sentence": "Retrying the same order created two orders and deducted stock twice for a single customer wish."
+    },
+    "commit": "a50b9eb1e6a3397ac121fbea1c1ab993ec83f110",
+    "changes": " app.ts           |  5 +++--\n public/client.ts |  6 +++++-\n shop.ts          | 14 ++++++++++++--\n unit.test.ts     | 13 +++++++++++++\n 4 files changed, 33 insertions(+), 5 deletions(-)",
+    "gate": "skipped",
+    "retest": [
+     true,
+     true
+    ],
+    "status": "fixed-unverified"
+   },
+   "follow": {
+    "customer": "tunnel-rider",
+    "level": 1,
+    "seed": 1,
+    "reason": "post-repair check"
+   },
+   "time": "2026-12-23T07:57:06.434Z",
+   "workMs": 244002,
+   "case": "1",
+   "step": "case",
+   "status": "fixed-unverified"
+  },
+  {
+   "time": "2026-12-23T07:57:06.434Z",
+   "workMs": 244003,
+   "case": "2",
+   "step": "case",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:06.442Z",
+   "workMs": 244011,
+   "case": "2",
+   "step": "torture",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:08.257Z",
+   "workMs": 245826,
+   "case": "2",
+   "step": "torture",
+   "status": "done"
+  },
+  {
+   "time": "2026-12-23T07:57:08.259Z",
+   "workMs": 245828,
+   "case": "2",
+   "step": "judge",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:08.261Z",
+   "workMs": 245830,
+   "case": "2",
+   "step": "judge",
+   "status": "passed"
+  },
+  {
+   "time": "2026-12-23T07:57:08.263Z",
+   "workMs": 245831,
+   "case": "2",
+   "step": "confirm",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.265Z",
+   "workMs": 245834,
+   "case": "2",
+   "step": "shrink",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.267Z",
+   "workMs": 245836,
+   "case": "2",
+   "step": "inspect",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.269Z",
+   "workMs": 245837,
+   "case": "2",
+   "step": "repair",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.271Z",
+   "workMs": 245840,
+   "case": "2",
+   "step": "verify",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.274Z",
+   "workMs": 245843,
+   "case": "2",
+   "step": "gate",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.277Z",
+   "workMs": 245845,
+   "case": "2",
+   "step": "retest",
+   "status": "skipped"
+  },
+  {
+   "time": "2026-12-23T07:57:08.279Z",
+   "workMs": 245847,
+   "case": "2",
+   "step": "record",
+   "status": "started"
+  },
+  {
+   "time": "2026-12-23T07:57:08.280Z",
+   "workMs": 245849,
+   "case": "2",
+   "step": "record",
+   "status": "passed"
+  },
+  {
+   "result": {
+    "customer": "tunnel-rider",
+    "level": 1,
+    "seed": 1,
+    "reason": "post-repair check",
+    "id": "2",
+    "verdict": {
+     "pass": true,
+     "failures": []
+    },
+    "status": "passed"
+   },
+   "time": "2026-12-23T07:57:08.283Z",
+   "workMs": 245852,
+   "case": "2",
+   "step": "case",
+   "status": "passed"
+  },
+  {
+   "time": "2026-12-23T07:57:08.284Z",
+   "workMs": 245852,
+   "case": "-",
+   "step": "reporter",
+   "status": "started"
+  },
+  {
+   "call": {
+    "mode": "ask",
+    "session": "sess_e02c19b0cb433154",
+    "durationMs": 17387,
+    "exitCode": 0
+   },
+   "time": "2026-12-23T07:57:25.677Z",
+   "workMs": 263245,
+   "case": "-",
+   "step": "reporter",
+   "status": "tirion"
+  },
+  {
+   "report": "Good morning. Here are the keys. The night brought 2 cases, 1 failure and 0 crashes. The tunnel rider got 2 records for 1 wish. Generous, but against shop rules. The repair is in place but unverified. Repairs undone: 0. That leaves 1 case waiting for a person to verify the fix.",
+   "time": "2026-12-23T07:57:25.681Z",
+   "workMs": 263249,
+   "case": "-",
+   "step": "reporter",
+   "status": "done"
+  },
+  {
+   "report": "Good morning. Here are the keys. The night brought 2 cases, 1 failure and 0 crashes. The tunnel rider got 2 records for 1 wish. Generous, but against shop rules. The repair is in place but unverified. Repairs undone: 0. That leaves 1 case waiting for a person to verify the fix.",
+   "after": "a50b9eb1e6a3397ac121fbea1c1ab993ec83f110",
+   "time": "2026-12-23T07:57:25.716Z",
+   "workMs": 263284,
+   "case": "-",
+   "step": "night",
+   "status": "finished"
+  }
+ ]
+}
