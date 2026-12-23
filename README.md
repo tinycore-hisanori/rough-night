@@ -4,7 +4,7 @@
 
 A crew of agents tortures a web app while you sleep, repairs what breaks, checks the repair, and then sends the same difficult customer back in. In the morning you get a test certificate.
 
-[Watch the video (2:29)](https://github.com/tinycore-hisanori/rough-night/releases/download/night-2026-12-23/rough-night-demo.mp4) · [Night log](evidence/night-2026-12-23.jsonl) · [Certificate with recordings](https://github.com/tinycore-hisanori/rough-night/releases/tag/night-2026-12-23) · [SonarQube](https://sonarcloud.io/project/overview?id=tinycore-hisanori_rough-night)
+[Watch the video (2:29)](https://github.com/tinycore-hisanori/rough-night/releases/download/night-2026-12-23/rough-night-demo.mp4) · [Night log](runs/2026-12-23T01-09-32-044Z/night.jsonl) · [Certificate with recordings](https://github.com/tinycore-hisanori/rough-night/releases/tag/night-2026-12-23) · [SonarQube](https://sonarcloud.io/project/overview?id=tinycore-hisanori_rough-night)
 
 ## One real night
 
