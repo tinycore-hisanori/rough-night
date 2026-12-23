@@ -10,7 +10,7 @@ const clock = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 export function local(value?: string) {
   const date = new Date(value ?? '');
-  return isNaN(+date) ? 'unknown' : `${clock.format(date)}, ${time.format(date)}`;
+  return Number.isNaN(+date) ? 'unknown' : `${clock.format(date)}, ${time.format(date)}`;
 }
 export const kept = (r: Result) => !r.revert && (r.status === 'fixed' || r.status === 'fixed-unverified');
 export const repairs = (r: Result): Repair[] => [...r.previous ?? [], ...(r.commit || r.failedAt || r.revert ? [r] : [])];

@@ -47,9 +47,14 @@ export function worktree(root: string, id: string, run = command,
   }
   async function tests() {
     await npm('run', 'build');
-    const count = (await npm('test')).match(/(?:^|\n)[^\w\n]*tests\s+(\d+)\s*$/m);
-    if (!count || !Number(count[1])) throw new Error('Missing test count');
-    return Number(count[1]);
+    for (const line of (await npm('test')).split('\n')) {
+      const match = line.match(/^\W*tests\s+(\d+)\s*$/);
+      if (!match) continue;
+      const count = Number(match[1]);
+      if (count) return count;
+      break;
+    }
+    throw new Error('Missing test count');
   }
   async function publish(sha: string, deadline: number, failure?: (error: unknown) => void): Promise<Gate> {
     async function call(file: string, ...args: string[]) {

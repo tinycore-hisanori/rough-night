@@ -78,7 +78,7 @@ function story(group: Result[], index: number) {
   const first = group[0];
   const rule = ruleOf(first);
   const shortest = group.filter(r => r.steps?.length).sort((a, b) => a.steps!.length - b.steps!.length)[0];
-  const levels = [...new Set(group.map(r => r.level))].sort();
+  const levels = [...new Set(group.map(r => r.level))].sort((a, b) => a - b);
   return `<article id="story-${index}"><h3>${esc(names[first.customer])} · Level${levels.length > 1 ? 's' : ''} ${esc(levels.join(', '))}</h3>
     <p>${esc(rule ? happened[rule] : first.inspection?.sentence ?? 'The test did not finish normally.')}</p>
     ${shortest ? `<h4>Shortest recorded steps · level ${esc(shortest.level)}</h4><ol>${shortest.steps!.map(s => `<li>${esc(plain(s))}</li>`).join('')}</ol>` : ''}
@@ -140,7 +140,7 @@ export function render(rows: Entry[], id = rows[0]?.time.replace(/[:.]/g, '-') ?
   const tasks = groups.flatMap((group, i) => {
     const open = group.filter(waiting);
     return [...new Set(open.map(r => r.status!))].map(status => {
-      const levels = [...new Set(open.filter(r => r.status === status).map(r => r.level))].sort();
+      const levels = [...new Set(open.filter(r => r.status === status).map(r => r.level))].sort((a, b) => a - b);
       return `<li><a href="#story-${i}">${esc(names[group[0].customer])} · ${levels.length > 1 ? 'levels' : 'level'} ${esc(levels.join(', '))}</a> — ${esc(outcomes[status])}</li>`;
     });
   });
@@ -154,7 +154,7 @@ export function render(rows: Entry[], id = rows[0]?.time.replace(/[:.]/g, '-') ?
     <blockquote>${esc(report)}</blockquote><div class="numbers">${Object.entries(counts).map(([label, n]) => `<div><strong>${n}</strong>${label}</div>`).join('')}</div>
     <h2>What needs you</h2>${tasks.length ? `<ul>${tasks.join('')}</ul>` : '<p>No handovers recorded.</p>'}
     <h2>Customer trials</h2><p>First → last result in each cell. Runs include both return visits for kept repairs, never those for undone repairs.</p>${table.html}
-    <h2>Case stories</h2>${groups.map(story).join('') || '<p>No failures found. No repair tools needed.</p>'}
+    <h2>Case stories</h2>${groups.map((group, index) => story(group, index)).join('') || '<p>No failures found. No repair tools needed.</p>'}
     ${appendix(rows, results, id)}</main></html>`;
 }
 export function certificate(root: string) {

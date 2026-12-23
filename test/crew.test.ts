@@ -376,6 +376,15 @@ test('fake git and gh: reuse night PR, poll only the exact SHA and match trailer
   assert.ok(calls.some(s => s.includes('/commits/abc/check-runs')));
 });
 
+test('test count accepts reporter lines but not embedded text', async t => {
+  const root = temp(t);
+  const tests = (output: string) => worktree(root, 'fake', async () => output, root, 'npm-cli.js').tests();
+  for (const line of ['ℹ tests 82', '# tests 82', 'tests 82']) {
+    assert.equal(await tests(`summary\r\n${line}  \r\npass 82`), 82);
+  }
+  await assert.rejects(tests('my tests 82'), /Missing test count/);
+});
+
 test('verification rejects fewer tests, outside edits and a changed index before committing', async t => {
   const root = temp(t);
   const source = join(root, 'original');
